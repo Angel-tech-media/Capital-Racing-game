@@ -36,6 +36,7 @@ public class VoiceCommsManager : MonoBehaviour
 
     // UI Elements for CoD-style Left Voice Comms Overlay
     private RectTransform voicePanelRect;
+    private Image voicePanelBg;
     private Text voiceFeedText;
 
     public bool IsPlayerTalking => pttHeld || (openMicEnabled && currentMicLevel > 0.04f);
@@ -340,38 +341,49 @@ public class VoiceCommsManager : MonoBehaviour
 
         GameObject panelObj = new GameObject("CoDVoiceCommsPanel", typeof(RectTransform), typeof(Image));
         panelObj.transform.SetParent(parentCanvas.transform, false);
-        Image bg = panelObj.GetComponent<Image>();
-        bg.color = new Color(0.02f, 0.06f, 0.10f, 0.84f);
+        voicePanelBg = panelObj.GetComponent<Image>();
+        voicePanelBg.color = new Color(0.025f, 0.045f, 0.085f, 0.42f);
+        voicePanelBg.raycastTarget = false;
 
         voicePanelRect = panelObj.GetComponent<RectTransform>();
-        voicePanelRect.anchorMin = new Vector2(0f, 0.5f);
-        voicePanelRect.anchorMax = new Vector2(0f, 0.5f);
-        voicePanelRect.pivot = new Vector2(0f, 0.5f);
-        voicePanelRect.anchoredPosition = new Vector2(32f, 40f);
-        voicePanelRect.sizeDelta = new Vector2(500f, 165f);
+        voicePanelRect.anchorMin = new Vector2(0f, 1f);
+        voicePanelRect.anchorMax = new Vector2(0f, 1f);
+        voicePanelRect.pivot = new Vector2(0f, 1f);
+        voicePanelRect.anchoredPosition = new Vector2(24f, -186f);
+        voicePanelRect.sizeDelta = new Vector2(390f, 118f);
 
         GameObject txtObj = new GameObject("VoiceFeedText", typeof(RectTransform), typeof(Text));
         txtObj.transform.SetParent(voicePanelRect, false);
         voiceFeedText = txtObj.GetComponent<Text>();
         voiceFeedText.font = font != null ? font : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-        voiceFeedText.fontSize = 16;
+        voiceFeedText.fontSize = 13;
         voiceFeedText.color = Color.white;
         voiceFeedText.alignment = TextAnchor.UpperLeft;
         voiceFeedText.supportRichText = true;
         voiceFeedText.horizontalOverflow = HorizontalWrapMode.Wrap;
         voiceFeedText.verticalOverflow = VerticalWrapMode.Overflow;
+        voiceFeedText.raycastTarget = false;
 
         RectTransform txtRt = voiceFeedText.GetComponent<RectTransform>();
         txtRt.anchorMin = Vector2.zero;
         txtRt.anchorMax = Vector2.one;
-        txtRt.offsetMin = new Vector2(14f, 10f);
-        txtRt.offsetMax = new Vector2(-14f, -10f);
+        txtRt.offsetMin = new Vector2(12f, 8f);
+        txtRt.offsetMax = new Vector2(-12f, -8f);
     }
 
     void UpdateVoiceCommsUI()
     {
         if (voiceFeedText == null)
             return;
+
+        bool activeComms = IsPlayerTalking || radioTimer > 0f;
+        if (voicePanelBg != null)
+        {
+            float targetAlpha = activeComms ? 0.84f : 0.36f;
+            Color c = voicePanelBg.color;
+            c.a = Mathf.Lerp(c.a, targetAlpha, Time.unscaledDeltaTime * 8f);
+            voicePanelBg.color = c;
+        }
 
         string micHardwareLabel = hasMicrophone ? "MIC READY" : "SIMULATED MIC";
         string openMicStr = openMicEnabled ? "<color=#00e676>ON</color>" : "<color=#90a4ae>OFF</color>";

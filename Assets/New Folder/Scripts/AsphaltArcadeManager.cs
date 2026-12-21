@@ -382,25 +382,78 @@ public class AsphaltArcadeManager : MonoBehaviour
         if (forward.sqrMagnitude > 0.01f)
             root.transform.rotation = Quaternion.LookRotation(forward, Vector3.up);
 
-        GameObject body = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        RemoveCollider(body);
-        body.transform.SetParent(root.transform, false);
-        body.transform.localScale = isBus ? new Vector3(1.75f, 1.35f, 4.4f) : new Vector3(1.45f, 0.65f, 2.9f);
-        body.GetComponent<Renderer>().material = isBus ? busMat : greenMat;
+        GameObject customTraffic;
+        if (!AbujaAssetRegistry.TryInstantiateModel("TrafficCar", root.transform, Vector3.zero, Quaternion.identity, Vector3.one, out customTraffic))
+        {
+            Shader s = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            Material glassMat = new Material(s) { color = new Color(0.06f, 0.11f, 0.18f) };
+            if (glassMat.HasProperty("_Smoothness")) glassMat.SetFloat("_Smoothness", 0.94f);
+            if (glassMat.HasProperty("_Metallic")) glassMat.SetFloat("_Metallic", 0.72f);
+            Material wheelMat = new Material(s) { color = new Color(0.10f, 0.10f, 0.12f) };
+            if (wheelMat.HasProperty("_Smoothness")) wheelMat.SetFloat("_Smoothness", 0.25f);
+            Material headGlow = CreateEmissiveMat(s, new Color(0.95f, 0.97f, 1f), new Color(2.4f, 2.5f, 2.8f));
 
-        GameObject roof = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        RemoveCollider(roof);
-        roof.transform.SetParent(root.transform, false);
-        roof.transform.localPosition = isBus ? new Vector3(0f, 0.72f, 0f) : new Vector3(0f, 0.45f, -0.15f);
-        roof.transform.localScale = isBus ? new Vector3(1.65f, 0.15f, 4.2f) : new Vector3(1.25f, 0.42f, 1.6f);
-        roof.GetComponent<Renderer>().material = whiteMat;
+            Material bodyMat = isBus ? busMat : greenMat;
+            if (bodyMat.HasProperty("_Smoothness")) bodyMat.SetFloat("_Smoothness", 0.85f);
 
-        GameObject tail = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        RemoveCollider(tail);
-        tail.transform.SetParent(root.transform, false);
-        tail.transform.localPosition = new Vector3(0f, 0.1f, isBus ? -2.22f : -1.46f);
-        tail.transform.localScale = new Vector3(1.3f, 0.18f, 0.05f);
-        tail.GetComponent<Renderer>().material = tailMat;
+            // Lower sculpted chassis
+            GameObject body = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            RemoveCollider(body);
+            body.transform.SetParent(root.transform, false);
+            body.transform.localPosition = new Vector3(0f, -0.05f, 0f);
+            body.transform.localScale = isBus ? new Vector3(1.88f, 1.10f, 4.9f) : new Vector3(1.62f, 0.54f, 3.65f);
+            body.GetComponent<Renderer>().material = bodyMat;
+
+            // Upper greenhouse / roof
+            GameObject roof = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            RemoveCollider(roof);
+            roof.transform.SetParent(root.transform, false);
+            roof.transform.localPosition = isBus ? new Vector3(0f, 0.72f, 0f) : new Vector3(0f, 0.42f, -0.18f);
+            roof.transform.localScale = isBus ? new Vector3(1.78f, 0.56f, 4.65f) : new Vector3(1.36f, 0.44f, 1.85f);
+            roof.GetComponent<Renderer>().material = isBus ? whiteMat : glassMat;
+
+            if (!isBus)
+            {
+                // White Abuja taxi roof cap
+                GameObject cap = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                RemoveCollider(cap);
+                cap.transform.SetParent(root.transform, false);
+                cap.transform.localPosition = new Vector3(0f, 0.65f, -0.22f);
+                cap.transform.localScale = new Vector3(1.28f, 0.08f, 1.48f);
+                cap.GetComponent<Renderer>().material = whiteMat;
+            }
+
+            // 4 Wheels
+            float wx = isBus ? 0.90f : 0.78f;
+            float wz = isBus ? 1.55f : 1.18f;
+            float wy = isBus ? -0.52f : -0.28f;
+            Vector3[] wPos = { new Vector3(-wx, wy, wz), new Vector3(wx, wy, wz), new Vector3(-wx, wy, -wz), new Vector3(wx, wy, -wz) };
+            for (int w = 0; w < 4; w++)
+            {
+                GameObject wheel = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                RemoveCollider(wheel);
+                wheel.transform.SetParent(root.transform, false);
+                wheel.transform.localPosition = wPos[w];
+                wheel.transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+                wheel.transform.localScale = isBus ? new Vector3(0.68f, 0.16f, 0.68f) : new Vector3(0.56f, 0.14f, 0.56f);
+                wheel.GetComponent<Renderer>().material = wheelMat;
+            }
+
+            // Glowing front headlights & rear taillight bar
+            GameObject head = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            RemoveCollider(head);
+            head.transform.SetParent(root.transform, false);
+            head.transform.localPosition = new Vector3(0f, 0.02f, isBus ? 2.46f : 1.84f);
+            head.transform.localScale = new Vector3(isBus ? 1.55f : 1.32f, 0.14f, 0.06f);
+            head.GetComponent<Renderer>().material = headGlow;
+
+            GameObject tail = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            RemoveCollider(tail);
+            tail.transform.SetParent(root.transform, false);
+            tail.transform.localPosition = new Vector3(0f, 0.06f, isBus ? -2.46f : -1.84f);
+            tail.transform.localScale = new Vector3(isBus ? 1.55f : 1.32f, 0.16f, 0.06f);
+            tail.GetComponent<Renderer>().material = tailMat;
+        }
 
         trafficCars.Add(new TrafficCarItem
         {

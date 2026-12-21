@@ -192,6 +192,7 @@ public class PlayerCarController : MonoBehaviour
         rb.angularVelocity = Vector3.zero;
 
         SetupCarColliderPhysics();
+        AbujaAtmosphereManager.EnsureInstance();
         ApplyTimeOfDay(currentTimeOfDayIndex, false);
         DisableChildWheelColliders();
         CreateNitroVFX();
@@ -1310,7 +1311,7 @@ public class PlayerCarController : MonoBehaviour
         "🌙 ABUJA NEON NIGHT (MIDNIGHT)",
         "☁️ OVERCAST DAWN (MORNING)"
     };
-    public int currentTimeOfDayIndex = 2;
+    public int currentTimeOfDayIndex = 1;
 
     public void CycleTimeOfDay()
     {
@@ -1321,86 +1322,32 @@ public class PlayerCarController : MonoBehaviour
     public void ApplyTimeOfDay(int idx, bool showPopup = true)
     {
         currentTimeOfDayIndex = Mathf.Clamp(idx, 0, TimeOfDayNames.Length - 1);
-        Light mainSun = RenderSettings.sun;
-        if (mainSun == null || mainSun.type != LightType.Directional)
-        {
-            Light[] allLights = Object.FindObjectsByType<Light>(FindObjectsSortMode.None);
-            for (int i = 0; i < allLights.Length; i++)
-            {
-                if (allLights[i] != null && allLights[i].type == LightType.Directional)
-                {
-                    mainSun = allLights[i];
-                    RenderSettings.sun = mainSun;
-                    break;
-                }
-            }
-        }
+        AbujaAtmosphereManager.EnsureInstance().ApplyTimeOfDay(currentTimeOfDayIndex);
+
         bool isNight = currentTimeOfDayIndex == 2;
         bool isSunset = currentTimeOfDayIndex == 1;
 
-        if (mainSun != null && mainSun.type == LightType.Directional)
-        {
-            mainSun.shadows = LightShadows.Soft;
-            switch (currentTimeOfDayIndex)
-            {
-                case 0: // Afternoon
-                    mainSun.color = new Color(1f, 0.96f, 0.90f);
-                    mainSun.intensity = 1.15f;
-                    RenderSettings.ambientLight = new Color(0.45f, 0.52f, 0.60f);
-                    RenderSettings.fog = false;
-                    if (Camera.main != null)
-                    {
-                        Camera.main.clearFlags = CameraClearFlags.Skybox;
-                    }
-                    break;
-                case 1: // Sunset
-                    mainSun.color = new Color(1f, 0.58f, 0.24f);
-                    mainSun.intensity = 0.92f;
-                    RenderSettings.ambientLight = new Color(0.55f, 0.35f, 0.25f);
-                    RenderSettings.fog = true;
-                    RenderSettings.fogColor = new Color(0.35f, 0.20f, 0.15f);
-                    RenderSettings.fogDensity = 0.0004f;
-                    break;
-                case 2: // Night (Abuja Midnight Street Race)
-                    mainSun.color = new Color(0.12f, 0.18f, 0.32f);
-                    mainSun.intensity = 0.20f;
-                    mainSun.transform.rotation = Quaternion.Euler(52f, -35f, 0f);
-                    RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
-                    RenderSettings.ambientLight = new Color(0.06f, 0.08f, 0.12f);
-                    RenderSettings.fog = true;
-                    RenderSettings.fogMode = FogMode.ExponentialSquared;
-                    RenderSettings.fogColor = new Color(0.02f, 0.035f, 0.065f);
-                    RenderSettings.fogDensity = 0.0005f;
-                    if (Camera.main != null)
-                    {
-                        Camera.main.clearFlags = CameraClearFlags.SolidColor;
-                        Camera.main.backgroundColor = new Color(0.015f, 0.025f, 0.045f);
-                    }
-                    break;
-                case 3: // Dawn
-                    mainSun.color = new Color(0.85f, 0.90f, 1f);
-                    mainSun.intensity = 0.85f;
-                    RenderSettings.ambientLight = new Color(0.35f, 0.40f, 0.45f);
-                    RenderSettings.fog = false;
-                    break;
-            }
-        }
-
         headlightsEnabled = isNight || isSunset;
+        float hlIntensity = isNight ? 18f : (isSunset ? 10f : 0f);
         if (headlightL != null)
         {
-            headlightL.intensity = headlightsEnabled ? 8.5f : 0f;
-            headlightL.range = headlightsEnabled ? 75f : 52f;
+            headlightL.intensity = hlIntensity;
+            headlightL.range = 95f;
         }
         if (headlightR != null)
         {
-            headlightR.intensity = headlightsEnabled ? 8.5f : 0f;
-            headlightR.range = headlightsEnabled ? 75f : 52f;
+            headlightR.intensity = hlIntensity;
+            headlightR.range = 95f;
+        }
+        if (supercarRig != null)
+        {
+            if (supercarRig.headlightBeamL != null) supercarRig.headlightBeamL.SetActive(headlightsEnabled);
+            if (supercarRig.headlightBeamR != null) supercarRig.headlightBeamR.SetActive(headlightsEnabled);
         }
         if (underglowLight != null)
         {
-            underglowLight.intensity = isNight ? 3.8f : 2.6f;
-            underglowLight.range = isNight ? 6.5f : 5.5f;
+            underglowLight.intensity = isNight ? 4.2f : (isSunset ? 2.8f : 1.4f);
+            underglowLight.range = isNight ? 7.2f : 5.5f;
         }
 
         if (showPopup && AsphaltArcadeManager.Instance != null)
@@ -1412,8 +1359,13 @@ public class PlayerCarController : MonoBehaviour
     public void ToggleHeadlights()
     {
         headlightsEnabled = !headlightsEnabled;
-        if (headlightL != null) headlightL.intensity = headlightsEnabled ? 5.5f : 0f;
-        if (headlightR != null) headlightR.intensity = headlightsEnabled ? 5.5f : 0f;
+        if (headlightL != null) headlightL.intensity = headlightsEnabled ? 16f : 0f;
+        if (headlightR != null) headlightR.intensity = headlightsEnabled ? 16f : 0f;
+        if (supercarRig != null)
+        {
+            if (supercarRig.headlightBeamL != null) supercarRig.headlightBeamL.SetActive(headlightsEnabled);
+            if (supercarRig.headlightBeamR != null) supercarRig.headlightBeamR.SetActive(headlightsEnabled);
+        }
 
         if (AsphaltArcadeManager.Instance != null)
         {

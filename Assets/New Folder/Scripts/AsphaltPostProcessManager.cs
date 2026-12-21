@@ -12,6 +12,9 @@ public class AsphaltPostProcessManager : MonoBehaviour
     private ChromaticAberration chromaticAberration;
     private Vignette vignette;
     private ColorAdjustments colorAdjustments;
+    private WhiteBalance whiteBalance;
+    private SplitToning splitToning;
+    private MotionBlur motionBlur;
 
     private PlayerCarController player;
     private float impactPulse;
@@ -45,6 +48,11 @@ public class AsphaltPostProcessManager : MonoBehaviour
 
     public void EnsurePostProcessing()
     {
+        if (UniversalRenderPipeline.asset != null)
+        {
+            UniversalRenderPipeline.asset.shadowDistance = Application.isMobilePlatform ? 100f : 180f;
+        }
+
         Camera cam = Camera.main;
         if (cam != null)
         {
@@ -52,6 +60,8 @@ public class AsphaltPostProcessManager : MonoBehaviour
             if (camData == null)
                 camData = cam.gameObject.AddComponent<UniversalAdditionalCameraData>();
             camData.renderPostProcessing = true;
+            camData.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+            camData.antialiasingQuality = Application.isMobilePlatform ? AntialiasingQuality.Low : AntialiasingQuality.High;
         }
 
         if (globalVolume != null && runtimeProfile != null)
@@ -77,22 +87,37 @@ public class AsphaltPostProcessManager : MonoBehaviour
         tm.mode.Override(TonemappingMode.ACES);
 
         bloom = runtimeProfile.Add<Bloom>(true);
-        bloom.threshold.Override(0.90f);
-        bloom.intensity.Override(0.68f);
-        bloom.scatter.Override(0.66f);
-        bloom.highQualityFiltering.Override(false);
+        bloom.threshold.Override(1.02f);
+        bloom.intensity.Override(0.58f);
+        bloom.scatter.Override(0.68f);
+        bloom.highQualityFiltering.Override(!Application.isMobilePlatform);
 
         vignette = runtimeProfile.Add<Vignette>(true);
-        vignette.intensity.Override(0.16f);
-        vignette.smoothness.Override(0.42f);
+        vignette.intensity.Override(0.18f);
+        vignette.smoothness.Override(0.45f);
         vignette.color.Override(new Color(0.02f, 0.04f, 0.09f));
 
         chromaticAberration = runtimeProfile.Add<ChromaticAberration>(true);
         chromaticAberration.intensity.Override(0.02f);
 
         colorAdjustments = runtimeProfile.Add<ColorAdjustments>(true);
-        colorAdjustments.contrast.Override(14f);
-        colorAdjustments.saturation.Override(18f);
+        colorAdjustments.postExposure.Override(0.10f);
+        colorAdjustments.contrast.Override(12f);
+        colorAdjustments.saturation.Override(14f);
+
+        whiteBalance = runtimeProfile.Add<WhiteBalance>(true);
+        whiteBalance.temperature.Override(12f);
+        whiteBalance.tint.Override(0f);
+
+        splitToning = runtimeProfile.Add<SplitToning>(true);
+        splitToning.shadows.Override(new Color(0.365f, 0.486f, 0.651f, 1f));   // Cool shadow #5D7CA6
+        splitToning.highlights.Override(new Color(1.0f, 0.824f, 0.627f, 1f));  // Warm highlight #FFD2A0
+        splitToning.balance.Override(-10f);
+
+        motionBlur = runtimeProfile.Add<MotionBlur>(true);
+        motionBlur.quality.Override(MotionBlurQuality.Medium);
+        motionBlur.intensity.Override(0f);
+        motionBlur.clamp.Override(0.05f);
     }
 
     public void PulseImpact(float strength = 0.65f)
@@ -114,21 +139,40 @@ public class AsphaltPostProcessManager : MonoBehaviour
         if (bloom == null || chromaticAberration == null || vignette == null)
             return;
 
-        bool isNight = player != null && player.currentTimeOfDayIndex == 2;
+        int tod = player != null ? player.currentTimeOfDayIndex : 1;
+        bool isNight = tod == 2;
+        bool isSunset = tod == 1;
+        bool isDay = tod == 0;
         bool isShockwave = player != null && player.IsShockwaveActive;
         bool isNitro = player != null && player.IsNitroActive;
-        float speedRatio = player != null ? Mathf.Clamp01(player.SpeedKmh / 220f) : 0f;
+        float speedKmh = player != null ? player.SpeedKmh : 0f;
+        float speedRatio = Mathf.Clamp01(speedKmh / 220f);
 
-        float targetBloom = isShockwave ? 1.65f : (isNitro ? 1.12f : (isNight ? 0.85f : 0.65f));
-        float targetChromatic = (isShockwave ? 0.58f : (isNitro ? 0.28f : speedRatio * 0.08f)) + impactPulse * 0.45f;
-        float targetVignette = (isShockwave ? 0.38f : (isNitro ? 0.26f : 0.14f + speedRatio * 0.08f)) + impactPulse * 0.15f;
+        float baseBloom = isNight ? 0.78f : (isSunset ? 0.58f : 0.42f);
+        float targetBloom = isShockwave ? 1.45f : (isNitro ? 1.02f : baseBloom);
+        float targetChromatic = (isShockwave ? 0.48f : (isNitro ? 0.22f : speedRatio * 0.06f)) + impactPulse * 0.35f;
+        float targetVignette = (isShockwave ? 0.36f : (isNitro ? 0.25f : 0.16f + speedRatio * 0.07f)) + impactPulse * 0.14f;
         Color targetVignetteColor = isShockwave
             ? new Color(0.32f, 0.04f, 0.48f)
             : (isNitro ? new Color(0.02f, 0.18f, 0.34f) : new Color(0.02f, 0.04f, 0.09f));
 
-        bloom.intensity.value = Mathf.Lerp(bloom.intensity.value, targetBloom, Time.unscaledDeltaTime * 10f);
-        chromaticAberration.intensity.value = Mathf.Lerp(chromaticAberration.intensity.value, Mathf.Clamp01(targetChromatic), Time.unscaledDeltaTime * 12f);
-        vignette.intensity.value = Mathf.Lerp(vignette.intensity.value, Mathf.Clamp01(targetVignette), Time.unscaledDeltaTime * 10f);
-        vignette.color.value = Color.Lerp(vignette.color.value, targetVignetteColor, Time.unscaledDeltaTime * 8f);
+        float targetTemp = isSunset ? 12f : (isNight ? -10f : (isDay ? 4f : -4f));
+        float targetExposure = isDay ? 0.15f : (isSunset ? 0.10f : (isNight ? 0.05f : 0.12f));
+        float targetMotionBlur = Application.isMobilePlatform
+            ? 0f
+            : Mathf.Clamp01((speedKmh - 100f) / 140f) * (isShockwave ? 0.36f : 0.26f);
+
+        float dt = Time.unscaledDeltaTime;
+        bloom.intensity.value = Mathf.Lerp(bloom.intensity.value, targetBloom, dt * 10f);
+        chromaticAberration.intensity.value = Mathf.Lerp(chromaticAberration.intensity.value, Mathf.Clamp01(targetChromatic), dt * 12f);
+        vignette.intensity.value = Mathf.Lerp(vignette.intensity.value, Mathf.Clamp01(targetVignette), dt * 10f);
+        vignette.color.value = Color.Lerp(vignette.color.value, targetVignetteColor, dt * 8f);
+
+        if (whiteBalance != null)
+            whiteBalance.temperature.value = Mathf.Lerp(whiteBalance.temperature.value, targetTemp, dt * 4f);
+        if (colorAdjustments != null)
+            colorAdjustments.postExposure.value = Mathf.Lerp(colorAdjustments.postExposure.value, targetExposure, dt * 4f);
+        if (motionBlur != null)
+            motionBlur.intensity.value = Mathf.Lerp(motionBlur.intensity.value, targetMotionBlur, dt * 8f);
     }
 }

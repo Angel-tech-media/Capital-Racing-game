@@ -39,8 +39,38 @@ public static class RaceWorldBuilder
     private static Material underpassCeilingMat;
     private static Material streetLampGlowMat;
     private static Material terrainBiomeMat;
+    private static Material corridorGroundMat;
+    private static Material guardrailSteelMat;
+    private static Material guardrailReflectorMat;
+    private static Material palmBarkMat;
+    private static Material palmFrondMat;
+    private static Material acaciaFoliageMat;
+    private static Material roofConcreteMat;
+    private static readonly List<Material> facadeMaterials = new List<Material>(12);
     private static PhysicsMaterial roadPhysicsMat;
     private static PhysicsMaterial buildingPhysicsMat;
+
+    public static void SetNightBuildingEmission(float intensity)
+    {
+        float clamped = Mathf.Clamp(intensity, 0f, 3f);
+        for (int i = 0; i < facadeMaterials.Count; i++)
+        {
+            Material m = facadeMaterials[i];
+            if (m == null) continue;
+            if (m.HasProperty("_EmissionColor"))
+            {
+                if (clamped > 0.01f)
+                {
+                    m.EnableKeyword("_EMISSION");
+                    m.SetColor("_EmissionColor", Color.white * clamped);
+                }
+                else
+                {
+                    m.SetColor("_EmissionColor", Color.black);
+                }
+            }
+        }
+    }
 
     private static bool worldCleaned;
     private static GameObject cachedRuntimeRoot;
@@ -393,7 +423,7 @@ public static class RaceWorldBuilder
             return;
 
         GameObject existingRoot = GameObject.Find("AbujaCentralArea_Runtime");
-        if (existingRoot != null && existingRoot.transform.Find("OSM_Abuja_AirportGIS_V21_Flag") != null)
+        if (existingRoot != null && existingRoot.transform.Find("OSM_Abuja_AirportGIS_V22_Flag") != null)
         {
             cachedRuntimeRoot = existingRoot;
             if (!worldCleaned)
@@ -410,7 +440,7 @@ public static class RaceWorldBuilder
         GameObject[] allObjects = Object.FindObjectsByType<GameObject>(FindObjectsSortMode.None);
         foreach (GameObject go in allObjects)
         {
-            if (go != null && go.name == "AbujaCentralArea_Runtime" && go.transform.Find("OSM_Abuja_AirportGIS_V21_Flag") == null)
+            if (go != null && go.name == "AbujaCentralArea_Runtime" && go.transform.Find("OSM_Abuja_AirportGIS_V22_Flag") == null)
             {
                 go.SetActive(false);
                 Object.Destroy(go);
@@ -432,10 +462,11 @@ public static class RaceWorldBuilder
         AbujaRealGisData.EnsureLoaded();
         RaceBootstrap.EnsureRealGisCoursesLoaded();
         AbujaBillboardAdManager.EnsureInstance();
+        AbujaAtmosphereManager.EnsureInstance().ClearStreetlightPositions();
         DisableLegacySceneRoadObstacles();
 
         GameObject existing = GameObject.Find("AbujaCentralArea_Runtime");
-        if (existing != null && existing.transform.Find("OSM_Abuja_AirportGIS_V21_Flag") != null)
+        if (existing != null && existing.transform.Find("OSM_Abuja_AirportGIS_V22_Flag") != null)
         {
             cachedRuntimeRoot = existing;
             return;
@@ -448,7 +479,7 @@ public static class RaceWorldBuilder
 
         GameObject root = new GameObject("AbujaCentralArea_Runtime");
         cachedRuntimeRoot = root;
-        GameObject markerFlag = new GameObject("OSM_Abuja_AirportGIS_V21_Flag");
+        GameObject markerFlag = new GameObject("OSM_Abuja_AirportGIS_V22_Flag");
         markerFlag.transform.SetParent(root.transform);
         GameObject legacyFlag = new GameObject("PaintedRoadMarkerFlag");
         legacyFlag.transform.SetParent(root.transform);
@@ -621,14 +652,16 @@ public static class RaceWorldBuilder
         medianMat = CreateMaterial("Runtime_MedianGreen", new Color(0.08f, 0.34f, 0.14f), 0.05f, 0.05f);
         lateriteShoulderMat = CreateMaterial("Runtime_LateriteShoulder", new Color(0.52f, 0.27f, 0.16f), 0.15f, 0.02f);
 
-        officeGlassMat = CreateBuildingFacadeMaterial("Runtime_OfficeGlass", new Color(0.10f, 0.22f, 0.34f), new Color(0.35f, 0.65f, 0.88f), new Color(0.85f, 0.92f, 1.0f), 8, 16, 0.85f, 0.65f);
-        cbnBlueGlassMat = CreateBuildingFacadeMaterial("Runtime_CBNGlass", new Color(0.04f, 0.30f, 0.44f), new Color(0.18f, 0.68f, 0.85f), new Color(0.95f, 0.85f, 0.45f), 10, 22, 0.9f, 0.8f);
-        wtcGlassMat = CreateBuildingFacadeMaterial("Runtime_WTCGlass", new Color(0.12f, 0.20f, 0.32f), new Color(0.45f, 0.75f, 0.95f), new Color(0.95f, 0.97f, 1.0f), 10, 25, 0.92f, 0.85f);
-        nnpcBronzeGlassMat = CreateBuildingFacadeMaterial("Runtime_NNPCBronze", new Color(0.22f, 0.16f, 0.10f), new Color(0.48f, 0.36f, 0.22f), new Color(1.0f, 0.82f, 0.45f), 8, 15, 0.85f, 0.75f);
-        hiltonFacadeMat = CreateBuildingFacadeMaterial("Runtime_HiltonFacade", new Color(0.88f, 0.85f, 0.79f), new Color(0.22f, 0.30f, 0.38f), new Color(1.0f, 0.86f, 0.52f), 12, 14, 0.45f, 0.2f);
-        secretariatFacadeMat = CreateBuildingFacadeMaterial("Runtime_SecretariatFacade", new Color(0.76f, 0.64f, 0.50f), new Color(0.20f, 0.28f, 0.35f), new Color(0.95f, 0.85f, 0.60f), 14, 8, 0.35f, 0.15f);
-        commercialFacadeMat = CreateBuildingFacadeMaterial("Runtime_CommercialFacade", new Color(0.82f, 0.84f, 0.86f), new Color(0.16f, 0.36f, 0.52f), new Color(0.90f, 0.95f, 1.0f), 8, 10, 0.65f, 0.4f);
-        ptdfGreenGlassMat = CreateBuildingFacadeMaterial("Runtime_PTDFGreenGlass", new Color(0.04f, 0.28f, 0.20f), new Color(0.15f, 0.65f, 0.45f), new Color(0.80f, 1.0f, 0.88f), 8, 14, 0.9f, 0.75f);
+        facadeMaterials.Clear();
+        officeGlassMat = CreateBuildingFacadeMaterial("Runtime_OfficeGlass", new Color(0.16f, 0.24f, 0.34f), new Color(0.28f, 0.56f, 0.80f), new Color(1.0f, 0.88f, 0.62f), 8, 16, 0.88f, 0.68f);
+        cbnBlueGlassMat = CreateBuildingFacadeMaterial("Runtime_CBNGlass", new Color(0.08f, 0.28f, 0.42f), new Color(0.18f, 0.64f, 0.84f), new Color(1.0f, 0.86f, 0.52f), 10, 22, 0.92f, 0.80f);
+        wtcGlassMat = CreateBuildingFacadeMaterial("Runtime_WTCGlass", new Color(0.14f, 0.20f, 0.30f), new Color(0.38f, 0.68f, 0.92f), new Color(0.95f, 0.96f, 1.0f), 10, 24, 0.94f, 0.85f);
+        nnpcBronzeGlassMat = CreateBuildingFacadeMaterial("Runtime_NNPCBronze", new Color(0.24f, 0.17f, 0.11f), new Color(0.46f, 0.34f, 0.20f), new Color(1.0f, 0.82f, 0.48f), 8, 15, 0.88f, 0.78f);
+        hiltonFacadeMat = CreateBuildingFacadeMaterial("Runtime_HiltonFacade", new Color(0.86f, 0.82f, 0.75f), new Color(0.20f, 0.28f, 0.38f), new Color(1.0f, 0.84f, 0.50f), 12, 14, 0.48f, 0.22f);
+        secretariatFacadeMat = CreateBuildingFacadeMaterial("Runtime_SecretariatFacade", new Color(0.76f, 0.63f, 0.48f), new Color(0.18f, 0.26f, 0.34f), new Color(1.0f, 0.82f, 0.54f), 14, 8, 0.38f, 0.16f);
+        commercialFacadeMat = CreateBuildingFacadeMaterial("Runtime_CommercialFacade", new Color(0.80f, 0.81f, 0.83f), new Color(0.18f, 0.36f, 0.52f), new Color(0.95f, 0.94f, 0.88f), 8, 10, 0.68f, 0.42f);
+        ptdfGreenGlassMat = CreateBuildingFacadeMaterial("Runtime_PTDFGreenGlass", new Color(0.06f, 0.28f, 0.20f), new Color(0.14f, 0.62f, 0.44f), new Color(0.85f, 1.0f, 0.82f), 8, 14, 0.90f, 0.76f);
+        roofConcreteMat = CreateMaterial("Runtime_AbujaRoofConcrete", new Color(0.275f, 0.282f, 0.298f), 0.10f, 0.04f);
 
         goldMat = CreateMaterial("Runtime_Gold", new Color(1f, 0.76f, 0.14f), 0.85f, 0.8f);
         whiteStoneMat = CreateMaterial("Runtime_WhiteStone", new Color(0.92f, 0.91f, 0.88f), 0.15f, 0.2f);
@@ -649,8 +682,14 @@ public static class RaceWorldBuilder
         graffitiTag4Mat = CreateGraffitiMuralMaterial("Graffiti/graffiti_aso_speed", "Runtime_Graffiti_Aso", new Color(0.18f, 0.22f, 0.20f), new Color(0.05f, 0.85f, 0.72f), new Color(1.0f, 0.84f, 0.18f), new Color(0.45f, 1.0f, 0.25f));
         flyoverConcreteMat = CreateMaterial("Runtime_FlyoverConcrete", new Color(0.68f, 0.70f, 0.72f), 0.25f, 0.05f);
         underpassCeilingMat = CreateMaterial("Runtime_UnderpassCeiling", new Color(0.15f, 0.16f, 0.18f), 0.15f, 0.02f);
-        streetLampGlowMat = CreateEmissiveMaterial("Runtime_StreetLampGlow", new Color(1f, 0.95f, 0.8f), new Color(4.5f, 3.8f, 2.2f));
+        streetLampGlowMat = CreateEmissiveMaterial("Runtime_StreetLampGlow", new Color(1f, 0.92f, 0.76f), new Color(5.2f, 4.0f, 2.1f));
         terrainBiomeMat = CreateAbujaTerrainBiomeMaterial();
+        corridorGroundMat = CreateAbujaCorridorGroundMaterial();
+        guardrailSteelMat = CreateMaterial("Runtime_GuardrailSteel", new Color(0.62f, 0.65f, 0.69f), 0.68f, 0.82f);
+        guardrailReflectorMat = CreateEmissiveMaterial("Runtime_GuardrailReflector", new Color(1.0f, 0.72f, 0.12f), new Color(2.4f, 1.4f, 0.18f));
+        palmBarkMat = CreateMaterial("Runtime_PalmBark", new Color(0.32f, 0.23f, 0.16f), 0.10f, 0.0f);
+        palmFrondMat = CreatePalmFrondMaterial();
+        acaciaFoliageMat = CreateAcaciaFoliageMaterial();
     }
 
     static void BuildMainBoulevard(GameObject root)
@@ -665,8 +704,8 @@ public static class RaceWorldBuilder
             maxX = d.maxX;
             minZ = d.minZ;
             maxZ = d.maxZ;
-            nx = Application.isMobilePlatform ? 144 : 192;
-            nz = Application.isMobilePlatform ? 96 : 128;
+            nx = Application.isMobilePlatform ? 160 : 288;
+            nz = Application.isMobilePlatform ? 112 : 192;
         }
 
         const float carveCell = 80f;
@@ -745,7 +784,7 @@ public static class RaceWorldBuilder
                     if (bestSq < outerBlendSq)
                     {
                         float d = Mathf.Sqrt(bestSq);
-                        float carvedY = Mathf.Min(h, closestRoadY - 0.65f);
+                        float carvedY = Mathf.Min(h, closestRoadY - 0.85f);
                         h = (d < innerCarveR)
                             ? carvedY
                             : Mathf.Lerp(carvedY, h, Mathf.SmoothStep(innerCarveR, outerBlendR, d));
@@ -1145,6 +1184,7 @@ public static class RaceWorldBuilder
         int gantryInterval = Mathf.Max(1, totalSlots / 6);
 
         int slot = 0;
+        List<Vector3> roadsidePalmPositions = new List<Vector3>(160);
         for (int i = 0; i < sampleCount; i += propStride, slot++)
         {
             SplineSample s = spline[i];
@@ -1211,13 +1251,13 @@ public static class RaceWorldBuilder
                 {
                     Vector3 treePosR = s.position + s.right * (edgeOff + 2.8f);
                     if (!IsTooCloseToAnyRoad(treePosR, propClear))
-                        CreatePalmTree(root, treePosR);
+                        roadsidePalmPositions.Add(treePosR);
                 }
                 if (slot % 4 == 1)
                 {
                     Vector3 treePosL = s.position - s.right * (edgeOff + 2.8f);
                     if (!IsTooCloseToAnyRoad(treePosL, propClear))
-                        CreatePalmTree(root, treePosL);
+                        roadsidePalmPositions.Add(treePosL);
                 }
 
                 if (slot % 12 == 5 && !skipMedian)
@@ -1244,12 +1284,268 @@ public static class RaceWorldBuilder
             }
         }
 
+        BuildHighResCorridorApron(root, spline, roadWidth);
+        BuildBatchedHighwayGuardrails(root, spline, roadWidth);
+        BuildBatchedRoadsidePalms(root, roadsidePalmPositions);
+
         if (AbujaRealGisData.IsLoaded)
         {
             BuildRealOsmBuildings(root, infillMats);
             BuildRealJabiLakeMesh(root);
             BuildRealSatelliteTrees(root);
         }
+    }
+
+    static void BuildHighResCorridorApron(GameObject root, List<SplineSample> spline, float roadWidth)
+    {
+        int n = spline.Count;
+        if (n < 4 || corridorGroundMat == null) return;
+
+        float halfRoad = roadWidth * 0.5f;
+        // 10 lateral offsets per cross-section: 5 left (outer->inner) + 5 right (inner->outer)
+        float[] latOff = {
+            -(halfRoad + 145f), -(halfRoad + 55f), -(halfRoad + 14f), -(halfRoad + 3.5f), -(halfRoad + 0.1f),
+             (halfRoad + 0.1f),  (halfRoad + 3.5f),  (halfRoad + 14f),  (halfRoad + 55f),  (halfRoad + 145f)
+        };
+        float[] yBias = { -1.5f, -0.55f, -0.18f, -0.06f, -0.03f, -0.03f, -0.06f, -0.18f, -0.55f, -1.5f };
+        int cols = latOff.Length;
+
+        Vector3[] verts = new Vector3[n * cols];
+        Vector2[] uvs = new Vector2[n * cols];
+        List<int> tris = new List<int>(n * (cols - 1) * 6);
+
+        for (int i = 0; i < n; i++)
+        {
+            SplineSample s = spline[i];
+            Vector3 flatRight = new Vector3(s.right.x, 0f, s.right.z).normalized;
+            float vCoord = s.distance / 16.0f;
+
+            for (int c = 0; c < cols; c++)
+            {
+                float off = latOff[c];
+                Vector3 wp = s.position + flatRight * off;
+                float gY = GetAbujaGroundHeight(wp.x, wp.z);
+                float tToTerrain = Mathf.Clamp01((Mathf.Abs(off) - halfRoad - 3.5f) / 141.5f);
+                float y = (c == 4 || c == 5)
+                    ? s.position.y + yBias[c]
+                    : Mathf.Lerp(s.position.y + yBias[c], gY + yBias[c], tToTerrain);
+
+                int idx = i * cols + c;
+                verts[idx] = new Vector3(wp.x, y, wp.z);
+                uvs[idx] = new Vector2(off / 16.0f, vCoord);
+            }
+
+            int nextI = (i + 1) % n;
+            if (s.flyOffset > 0.65f && spline[nextI].flyOffset > 0.65f)
+                continue;
+
+            for (int c = 0; c < cols - 1; c++)
+            {
+                // Skip across the asphalt carriageway between inner left (4) and inner right (5)
+                if (c == 4) continue;
+                int a00 = i * cols + c;
+                int a01 = a00 + 1;
+                int a10 = nextI * cols + c;
+                int a11 = a10 + 1;
+                tris.Add(a00); tris.Add(a10); tris.Add(a01);
+                tris.Add(a01); tris.Add(a10); tris.Add(a11);
+            }
+        }
+
+        GameObject apronObj = new GameObject("GrandLoop_HighResCorridorApron");
+        apronObj.transform.SetParent(root.transform, false);
+        Mesh mesh = new Mesh { name = "HighResCorridorApronMesh", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+        mesh.vertices = verts;
+        mesh.uv = uvs;
+        mesh.triangles = tris.ToArray();
+        mesh.RecalculateNormals();
+        mesh.RecalculateTangents();
+        mesh.RecalculateBounds();
+        apronObj.AddComponent<MeshFilter>().sharedMesh = mesh;
+        apronObj.AddComponent<MeshRenderer>().material = corridorGroundMat;
+    }
+
+    static void BuildBatchedHighwayGuardrails(GameObject root, List<SplineSample> spline, float roadWidth)
+    {
+        int n = spline.Count;
+        if (n < 6 || guardrailSteelMat == null) return;
+
+        float railOffset = roadWidth * 0.5f + 1.05f;
+        int stride = 2;
+
+        List<Vector3> sVerts = new List<Vector3>(n * 8);
+        List<Vector2> sUvs = new List<Vector2>(n * 8);
+        List<int> sTris = new List<int>(n * 12);
+
+        List<Vector3> rVerts = new List<Vector3>(n * 4);
+        List<Vector2> rUvs = new List<Vector2>(n * 4);
+        List<int> rTris = new List<int>(n * 6);
+
+        for (int i = 0; i < n; i += stride)
+        {
+            int nextI = (i + stride) % n;
+            SplineSample s0 = spline[i];
+            SplineSample s1 = spline[nextI];
+            if (s0.flyOffset > 0.55f || s1.flyOffset > 0.55f) continue;
+
+            float segLen = Vector3.Distance(s0.position, s1.position);
+            if (segLen > 85f) continue;
+
+            for (int side = -1; side <= 1; side += 2)
+            {
+                Vector3 p0 = s0.position + s0.right * (side * railOffset);
+                Vector3 p1 = s1.position + s1.right * (side * railOffset);
+                Vector3 faceOut = s0.right * side;
+
+                // W-beam steel ribbon (0.48m -> 0.84m above road)
+                AddOrientedQuad(sVerts, sUvs, sTris, p0 + Vector3.up * 0.48f, p1 + Vector3.up * 0.48f, p1 + Vector3.up * 0.84f, p0 + Vector3.up * 0.84f, -faceOut, segLen * 0.25f, 1f);
+                AddOrientedQuad(sVerts, sUvs, sTris, p0 + Vector3.up * 0.48f, p1 + Vector3.up * 0.48f, p1 + Vector3.up * 0.84f, p0 + Vector3.up * 0.84f, faceOut, segLen * 0.25f, 1f);
+
+                // Vertical support post every 3rd segment
+                if ((i / stride) % 3 == 0)
+                {
+                    Vector3 postC = p0 + faceOut * 0.08f;
+                    Vector3 wOff = s0.forward * 0.07f;
+                    AddOrientedQuad(sVerts, sUvs, sTris, postC - wOff, postC + wOff, postC + wOff + Vector3.up * 0.90f, postC - wOff + Vector3.up * 0.90f, -faceOut, 1f, 1f);
+                    // Amber delineator reflector facing traffic
+                    Vector3 refC = p0 - faceOut * 0.04f + Vector3.up * 0.66f;
+                    AddOrientedQuad(rVerts, rUvs, rTris, refC - s0.forward * 0.14f - Vector3.up * 0.07f, refC + s0.forward * 0.14f - Vector3.up * 0.07f, refC + s0.forward * 0.14f + Vector3.up * 0.07f, refC - s0.forward * 0.14f + Vector3.up * 0.07f, -faceOut, 1f, 1f);
+                }
+            }
+        }
+
+        if (sTris.Count > 0)
+        {
+            GameObject railObj = new GameObject("GrandLoop_HighwayGuardrails");
+            railObj.transform.SetParent(root.transform, false);
+            Mesh rMesh = new Mesh { name = "HighwayGuardrailsMesh", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+            rMesh.SetVertices(sVerts);
+            rMesh.SetUVs(0, sUvs);
+            rMesh.SetTriangles(sTris, 0);
+            rMesh.RecalculateNormals();
+            rMesh.RecalculateBounds();
+            railObj.AddComponent<MeshFilter>().sharedMesh = rMesh;
+            railObj.AddComponent<MeshRenderer>().material = guardrailSteelMat;
+        }
+
+        if (rTris.Count > 0 && guardrailReflectorMat != null)
+        {
+            GameObject refObj = new GameObject("GrandLoop_GuardrailReflectors");
+            refObj.transform.SetParent(root.transform, false);
+            Mesh fMesh = new Mesh { name = "GuardrailReflectorsMesh", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+            fMesh.SetVertices(rVerts);
+            fMesh.SetUVs(0, rUvs);
+            fMesh.SetTriangles(rTris, 0);
+            fMesh.RecalculateNormals();
+            fMesh.RecalculateBounds();
+            refObj.AddComponent<MeshFilter>().sharedMesh = fMesh;
+            refObj.AddComponent<MeshRenderer>().material = guardrailReflectorMat;
+        }
+    }
+
+    static void BuildBatchedRoadsidePalms(GameObject root, List<Vector3> positions)
+    {
+        if (positions == null || positions.Count == 0) return;
+
+        // If the user drops a custom 3D PalmTree model in Assets/Resources/Models/PalmTree, use it!
+        if (AbujaAssetRegistry.LoadModel("PalmTree") != null)
+        {
+            GameObject group = new GameObject("RoadsidePalms_CustomModels");
+            group.transform.SetParent(root.transform, false);
+            for (int i = 0; i < positions.Count; i++)
+            {
+                Vector3 p = positions[i];
+                p.y = GetAbujaGroundHeight(p.x, p.z);
+                float sc = 0.85f + ((i * 37) % 10) * 0.045f;
+                GameObject inst;
+                AbujaAssetRegistry.TryInstantiateModel("PalmTree", group.transform, p, Quaternion.Euler(0f, (i * 53f) % 360f, 0f), Vector3.one * sc, out inst);
+            }
+            return;
+        }
+
+        List<Vector3> tVerts = new List<Vector3>(positions.Count * 48);
+        List<Vector2> tUvs = new List<Vector2>(positions.Count * 48);
+        List<int> tTris = new List<int>(positions.Count * 72);
+
+        List<Vector3> fVerts = new List<Vector3>(positions.Count * 32);
+        List<Vector2> fUvs = new List<Vector2>(positions.Count * 32);
+        List<int> fTris = new List<int>(positions.Count * 48);
+
+        for (int i = 0; i < positions.Count; i++)
+        {
+            Vector3 basePos = positions[i];
+            basePos.y = GetAbujaGroundHeight(basePos.x, basePos.z) - 0.35f;
+            float sc = 0.82f + ((i * 29) % 11) * 0.055f;
+            float h = 8.4f * sc;
+            float leanAng = ((i * 73) % 360) * Mathf.Deg2Rad;
+            Vector3 leanDir = new Vector3(Mathf.Cos(leanAng), 0f, Mathf.Sin(leanAng));
+
+            // 3-segment gently curved tapered trunk (4-sided ring for ultra low draw/poly cost)
+            Vector3 prevC = basePos;
+            float prevR = 0.30f * sc;
+            const int segs = 3;
+            for (int sg = 1; sg <= segs; sg++)
+            {
+                float t = sg / (float)segs;
+                Vector3 nextC = basePos + Vector3.up * (h * t) + leanDir * (t * t * 1.15f * sc);
+                float nextR = Mathf.Lerp(0.30f, 0.14f, t) * sc;
+                Vector3[] bPts = { prevC + new Vector3(-prevR, 0f, -prevR), prevC + new Vector3(prevR, 0f, -prevR), prevC + new Vector3(prevR, 0f, prevR), prevC + new Vector3(-prevR, 0f, prevR) };
+                Vector3[] uPts = { nextC + new Vector3(-nextR, 0f, -nextR), nextC + new Vector3(nextR, 0f, -nextR), nextC + new Vector3(nextR, 0f, nextR), nextC + new Vector3(-nextR, 0f, nextR) };
+                AddOrientedQuad(tVerts, tUvs, tTris, bPts[0], bPts[1], uPts[1], uPts[0], Vector3.back, 1f, 2f);
+                AddOrientedQuad(tVerts, tUvs, tTris, bPts[1], bPts[2], uPts[2], uPts[1], Vector3.right, 1f, 2f);
+                AddOrientedQuad(tVerts, tUvs, tTris, bPts[2], bPts[3], uPts[3], uPts[2], Vector3.forward, 1f, 2f);
+                AddOrientedQuad(tVerts, tUvs, tTris, bPts[3], bPts[0], uPts[0], uPts[3], Vector3.left, 1f, 2f);
+                prevC = nextC;
+                prevR = nextR;
+            }
+
+            // 8 arched feathered alpha-cutout palm frond cards radiating from crown apex
+            const int fronds = 8;
+            for (int f = 0; f < fronds; f++)
+            {
+                float ang = (f / (float)fronds) * Mathf.PI * 2f + (i * 0.4f);
+                Vector3 dir = new Vector3(Mathf.Cos(ang), 0f, Mathf.Sin(ang));
+                Vector3 side = new Vector3(-dir.z, 0f, dir.x);
+                float frondLen = (f % 2 == 0 ? 4.4f : 3.5f) * sc;
+                float frondW = 1.15f * sc;
+                float pitchUp = (f % 2 == 0 ? 0.85f : 1.45f) * sc;
+                Vector3 pTip = prevC + dir * frondLen + Vector3.up * (pitchUp - 1.35f * sc);
+
+                int idx = fVerts.Count;
+                fVerts.Add(prevC - side * (frondW * 0.45f));
+                fVerts.Add(prevC + side * (frondW * 0.45f));
+                fVerts.Add(pTip + side * (frondW * 0.65f));
+                fVerts.Add(pTip - side * (frondW * 0.65f));
+                fUvs.Add(new Vector2(0f, 0f));
+                fUvs.Add(new Vector2(1f, 0f));
+                fUvs.Add(new Vector2(1f, 1f));
+                fUvs.Add(new Vector2(0f, 1f));
+                fTris.Add(idx); fTris.Add(idx + 1); fTris.Add(idx + 2);
+                fTris.Add(idx); fTris.Add(idx + 2); fTris.Add(idx + 3);
+            }
+        }
+
+        GameObject trunkObj = new GameObject("GrandLoop_RoadsidePalmTrunks");
+        trunkObj.transform.SetParent(root.transform, false);
+        Mesh tMesh = new Mesh { name = "RoadsidePalmTrunksMesh", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+        tMesh.SetVertices(tVerts);
+        tMesh.SetUVs(0, tUvs);
+        tMesh.SetTriangles(tTris, 0);
+        tMesh.RecalculateNormals();
+        tMesh.RecalculateBounds();
+        trunkObj.AddComponent<MeshFilter>().sharedMesh = tMesh;
+        trunkObj.AddComponent<MeshRenderer>().material = palmBarkMat != null ? palmBarkMat : rockMat;
+
+        GameObject frondObj = new GameObject("GrandLoop_RoadsidePalmFronds");
+        frondObj.transform.SetParent(root.transform, false);
+        Mesh fMesh = new Mesh { name = "RoadsidePalmFrondsMesh", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+        fMesh.SetVertices(fVerts);
+        fMesh.SetUVs(0, fUvs);
+        fMesh.SetTriangles(fTris, 0);
+        fMesh.RecalculateNormals();
+        fMesh.RecalculateBounds();
+        frondObj.AddComponent<MeshFilter>().sharedMesh = fMesh;
+        frondObj.AddComponent<MeshRenderer>().material = palmFrondMat != null ? palmFrondMat : medianMat;
     }
 
     static void AddCrownLayer(List<Vector3> verts, List<Vector2> uvs, List<int> tris, Vector3 center, float radius, float height)
@@ -1342,13 +1638,31 @@ public static class RaceWorldBuilder
             AddOrientedQuad(trunkVerts, trunkUvs, trunkTris, b2, b3, t3, t2, Vector3.forward, 1f, 2f);
             AddOrientedQuad(trunkVerts, trunkUvs, trunkTris, b3, b0, t0, t3, Vector3.left, 1f, 2f);
 
-            // Stacked broad savanna acacia lower crown + sunlit upper crown
-            AddCrownLayer(canopyVerts, canopyUvs, canopyTris, new Vector3(tx, yTop + 0.4f * sc, tz), 4.6f * sc, 2.8f * sc);
-            AddCrownLayer(canopyVerts, canopyUvs, canopyTris, new Vector3(tx + ((i % 2 == 0) ? 0.5f : -0.5f) * sc, yTop + 2.4f * sc, tz), 3.1f * sc, 2.3f * sc);
+            // 3 crossed & layered alpha-cutout savanna acacia canopy cards (feathered silhouette vs sky/sunset)
+            Vector3 crownCenter = new Vector3(tx, yTop + 1.1f * sc, tz);
+            float cardW = 9.4f * sc;
+            float cardH = 5.2f * sc;
+            for (int cIdx = 0; cIdx < 3; cIdx++)
+            {
+                float cAng = (cIdx * 60f + (i * 23f)) * Mathf.Deg2Rad;
+                Vector3 cRight = new Vector3(Mathf.Cos(cAng), 0f, Mathf.Sin(cAng)) * (cardW * 0.5f);
+                Vector3 cUp = Vector3.up * (cardH * 0.5f);
+                int bIdx = canopyVerts.Count;
+                canopyVerts.Add(crownCenter - cRight - cUp * 0.55f);
+                canopyVerts.Add(crownCenter + cRight - cUp * 0.55f);
+                canopyVerts.Add(crownCenter + cRight + cUp * 1.15f);
+                canopyVerts.Add(crownCenter - cRight + cUp * 1.15f);
+                canopyUvs.Add(new Vector2(0f, 0f));
+                canopyUvs.Add(new Vector2(1f, 0f));
+                canopyUvs.Add(new Vector2(1f, 1f));
+                canopyUvs.Add(new Vector2(0f, 1f));
+                canopyTris.Add(bIdx); canopyTris.Add(bIdx + 1); canopyTris.Add(bIdx + 2);
+                canopyTris.Add(bIdx); canopyTris.Add(bIdx + 2); canopyTris.Add(bIdx + 3);
+            }
         }
 
-        Material barkMat = CreateMaterial("Runtime_TreeBark", new Color(0.28f, 0.20f, 0.13f), 0.08f, 0.0f);
-        Material foliageMat = CreateMaterial("Runtime_SavannaFoliage", new Color(0.16f, 0.36f, 0.14f), 0.15f, 0.0f);
+        Material barkMat = palmBarkMat != null ? palmBarkMat : CreateMaterial("Runtime_TreeBark", new Color(0.28f, 0.20f, 0.13f), 0.08f, 0.0f);
+        Material foliageMat = acaciaFoliageMat != null ? acaciaFoliageMat : CreateMaterial("Runtime_SavannaFoliage", new Color(0.16f, 0.36f, 0.14f), 0.15f, 0.0f);
 
         GameObject trunkObj = new GameObject("OSM_Abuja_BiomeTreeTrunks");
         trunkObj.transform.SetParent(root.transform, false);
@@ -1416,6 +1730,10 @@ public static class RaceWorldBuilder
             bTris[m] = new List<int>(12288);
         }
 
+        List<Vector3> roofVerts = new List<Vector3>(data.buildings.Length * 4);
+        List<Vector2> roofUvs = new List<Vector2>(data.buildings.Length * 4);
+        List<int> roofTris = new List<int>(data.buildings.Length * 6);
+
         for (int i = 0; i < data.buildings.Length; i++)
         {
             GisBuilding b = data.buildings[i];
@@ -1452,12 +1770,26 @@ public static class RaceWorldBuilder
             float ux = b.sx / 14.0f;
             float uz = b.sz / 14.0f;
 
-            // 4 vertical facades + top roof
+            // 4 vertical facades (separate real concrete roof mesh below)
             AddOrientedQuad(verts, uvs, tris, b0, b1, t1, t0, rot * Vector3.back, ux, wallH);
             AddOrientedQuad(verts, uvs, tris, b1, b2, t2, t1, rot * Vector3.right, uz, wallH);
             AddOrientedQuad(verts, uvs, tris, b2, b3, t3, t2, rot * Vector3.forward, ux, wallH);
             AddOrientedQuad(verts, uvs, tris, b3, b0, t0, t3, rot * Vector3.left, uz, wallH);
-            AddOrientedQuad(verts, uvs, tris, t0, t1, t2, t3, Vector3.up, 0.25f, 0.25f);
+            AddOrientedQuad(roofVerts, roofUvs, roofTris, t0, t1, t2, t3, Vector3.up, ux * 0.5f, uz * 0.5f);
+        }
+
+        if (roofTris.Count > 0)
+        {
+            GameObject roofObj = new GameObject("OSM_Abuja_BuildingRoofs");
+            roofObj.transform.SetParent(root.transform, false);
+            Mesh rMesh = new Mesh { name = "OSM_Abuja_BuildingRoofsMesh", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+            rMesh.SetVertices(roofVerts);
+            rMesh.SetUVs(0, roofUvs);
+            rMesh.SetTriangles(roofTris, 0);
+            rMesh.RecalculateNormals();
+            rMesh.RecalculateBounds();
+            roofObj.AddComponent<MeshFilter>().sharedMesh = rMesh;
+            roofObj.AddComponent<MeshRenderer>().material = roofConcreteMat != null ? roofConcreteMat : flyoverConcreteMat;
         }
 
         for (int m = 0; m < bucketCount; m++)
@@ -2112,6 +2444,11 @@ public static class RaceWorldBuilder
         CreateBuildingCube(root, "City Gate Obelisk R", gatePos + gateRot * new Vector3(36f, 13.5f, 0f), new Vector3(2.5f, 27f, 2.5f), gateRot, whiteStoneMat);
         CreateVisualCube(root, "City Gate Uplight Strip L", gatePos + gateRot * new Vector3(-24.0f, 1.5f, 0f), new Vector3(0.4f, 0.4f, 5.5f), gateRot, streetLampGlowMat);
         CreateVisualCube(root, "City Gate Uplight Strip R", gatePos + gateRot * new Vector3(24.0f, 1.5f, 0f), new Vector3(0.4f, 0.4f, 5.5f), gateRot, streetLampGlowMat);
+        Material gateGreenGlow = CreateEmissiveMaterial("Runtime_GateGreenGlow", new Color(0.05f, 0.9f, 0.42f), new Color(0.15f, 2.2f, 0.9f));
+        CreateVisualCube(root, "City Gate Rib Green L", gatePos + gateRot * new Vector3(-21.6f, 12.2f, -2.75f), new Vector3(0.55f, 22f, 0.25f), leanWestRot, gateGreenGlow);
+        CreateVisualCube(root, "City Gate Rib Green R", gatePos + gateRot * new Vector3(21.6f, 12.2f, -2.75f), new Vector3(0.55f, 22f, 0.25f), leanEastRot, gateGreenGlow);
+        CreateVisualCube(root, "City Gate Planter West", gatePos + gateRot * new Vector3(-26.5f, 0.7f, 0f), new Vector3(8.5f, 1.4f, 9.5f), gateRot, whiteStoneMat);
+        CreateVisualCube(root, "City Gate Planter East", gatePos + gateRot * new Vector3(26.5f, 0.7f, 0f), new Vector3(8.5f, 1.4f, 9.5f), gateRot, whiteStoneMat);
 
         if (!AbujaRealGisData.IsLoaded)
         {
@@ -2397,12 +2734,21 @@ public static class RaceWorldBuilder
         CreatePrimitiveShape(root, PrimitiveType.Cylinder, "Airport_ATCCab", atPos + new Vector3(95f, 76f, -20f), new Vector3(16f, 7f, 16f), Quaternion.identity, cbnBlueGlassMat, false);
         CreateBuildingCube(root, "Airport_ATCRoof", atPos + new Vector3(95f, 84f, -20f), new Vector3(19f, 2.2f, 19f), Quaternion.identity, goldMat);
 
-        // Elevated airliner banking gently on final approach over Airport Roundabout
+        // Elevated sleek multi-part airliner banking gently on final approach over Airport Roundabout
         Vector3 planePos = new Vector3(arPos.x + 280f, arRoadY + 135f, arPos.z + 620f);
         Quaternion planeRot = Quaternion.Euler(-4f, -135f, 8f);
-        CreateVisualCube(root, "ApproachAirliner_Fuselage", planePos, new Vector3(5.5f, 5.5f, 44f), planeRot, whiteStoneMat);
-        CreateVisualCube(root, "ApproachAirliner_Wings", planePos + planeRot * new Vector3(0f, -1f, -2f), new Vector3(48f, 1.0f, 8.5f), planeRot, whiteStoneMat);
-        CreateVisualCube(root, "ApproachAirliner_TailFin", planePos + planeRot * new Vector3(0f, 5.5f, -19f), new Vector3(1.2f, 10f, 7f), planeRot, medianMat);
+        CreatePrimitiveShape(root, PrimitiveType.Cylinder, "ApproachAirliner_Fuselage", planePos, new Vector3(5.6f, 22f, 5.6f), planeRot * Quaternion.Euler(90f, 0f, 0f), whiteStoneMat, false);
+        CreatePrimitiveShape(root, PrimitiveType.Sphere, "ApproachAirliner_Nose", planePos + planeRot * new Vector3(0f, 0f, 21f), new Vector3(5.4f, 5.0f, 10f), planeRot, whiteStoneMat, false);
+        CreateVisualCube(root, "ApproachAirliner_WingsL", planePos + planeRot * new Vector3(-13f, -1.0f, -3f), new Vector3(26f, 0.85f, 7.2f), planeRot * Quaternion.Euler(0f, 22f, 3f), whiteStoneMat);
+        CreateVisualCube(root, "ApproachAirliner_WingsR", planePos + planeRot * new Vector3(13f, -1.0f, -3f), new Vector3(26f, 0.85f, 7.2f), planeRot * Quaternion.Euler(0f, -22f, -3f), whiteStoneMat);
+        CreateVisualCube(root, "ApproachAirliner_TailPlane", planePos + planeRot * new Vector3(0f, 0.6f, -19f), new Vector3(16f, 0.6f, 4.2f), planeRot, whiteStoneMat);
+        CreateVisualCube(root, "ApproachAirliner_TailFin", planePos + planeRot * new Vector3(0f, 5.2f, -19f), new Vector3(0.95f, 9.8f, 6.8f), planeRot * Quaternion.Euler(-18f, 0f, 0f), medianMat);
+        CreatePrimitiveShape(root, PrimitiveType.Cylinder, "ApproachAirliner_EngineL", planePos + planeRot * new Vector3(-9.5f, -2.6f, -0.5f), new Vector3(2.4f, 3.6f, 2.4f), planeRot * Quaternion.Euler(90f, 0f, 0f), barrierMat, false);
+        CreatePrimitiveShape(root, PrimitiveType.Cylinder, "ApproachAirliner_EngineR", planePos + planeRot * new Vector3(9.5f, -2.6f, -0.5f), new Vector3(2.4f, 3.6f, 2.4f), planeRot * Quaternion.Euler(90f, 0f, 0f), barrierMat, false);
+        Material navRed = CreateEmissiveMaterial("Runtime_PlaneNavRed", Color.red, new Color(4f, 0.2f, 0.2f));
+        Material navGreen = CreateEmissiveMaterial("Runtime_PlaneNavGreen", Color.green, new Color(0.2f, 4f, 0.4f));
+        CreatePrimitiveShape(root, PrimitiveType.Sphere, "ApproachAirliner_NavL", planePos + planeRot * new Vector3(-25f, -0.4f, -8f), Vector3.one * 1.4f, Quaternion.identity, navRed, false);
+        CreatePrimitiveShape(root, PrimitiveType.Sphere, "ApproachAirliner_NavR", planePos + planeRot * new Vector3(25f, -0.4f, -8f), Vector3.one * 1.4f, Quaternion.identity, navGreen, false);
     }
 
     static void BuildSpectatorCrowds(GameObject root)
@@ -2519,7 +2865,9 @@ public static class RaceWorldBuilder
         float armDir = isLeftSide ? 1f : -1f;
         CreateVisualCube(root, "Light Mast", basePos + new Vector3(0f, 4.0f, 0f), new Vector3(0.24f, 8.0f, 0.24f), roadRot, barrierMat);
         CreateVisualCube(root, "Light Arm", basePos + new Vector3(0f, 7.85f, 0f) + right * (armDir * 1.25f), new Vector3(2.5f, 0.16f, 0.16f), roadRot, barrierMat);
-        CreateVisualCube(root, "LED Lamp Head", basePos + new Vector3(0f, 7.68f, 0f) + right * (armDir * 2.25f), new Vector3(0.95f, 0.18f, 0.50f), roadRot, streetLampGlowMat != null ? streetLampGlowMat : goldMat);
+        Vector3 lampHeadPos = basePos + new Vector3(0f, 7.68f, 0f) + right * (armDir * 2.25f);
+        CreateVisualCube(root, "LED Lamp Head", lampHeadPos, new Vector3(0.95f, 0.18f, 0.50f), roadRot, streetLampGlowMat != null ? streetLampGlowMat : goldMat);
+        AbujaAtmosphereManager.Instance?.RegisterStreetlightPosition(lampHeadPos);
     }
 
     static void CreateMedianDualStreetLight(GameObject root, Vector3 basePos, Quaternion roadRot)
@@ -2528,8 +2876,11 @@ public static class RaceWorldBuilder
         CreateVisualCube(root, "Median Light Mast", basePos + new Vector3(0f, 4.1f, 0f), new Vector3(0.24f, 8.2f, 0.24f), roadRot, barrierMat);
         CreateVisualCube(root, "Median Dual Arm", basePos + new Vector3(0f, 8.0f, 0f), new Vector3(3.8f, 0.16f, 0.18f), roadRot, barrierMat);
         Material lampMat = streetLampGlowMat != null ? streetLampGlowMat : goldMat;
-        CreateVisualCube(root, "Median LED Lamp L", basePos + new Vector3(0f, 7.85f, 0f) - right * 1.65f, new Vector3(0.85f, 0.16f, 0.45f), roadRot, lampMat);
-        CreateVisualCube(root, "Median LED Lamp R", basePos + new Vector3(0f, 7.85f, 0f) + right * 1.65f, new Vector3(0.85f, 0.16f, 0.45f), roadRot, lampMat);
+        Vector3 lampL = basePos + new Vector3(0f, 7.85f, 0f) - right * 1.65f;
+        Vector3 lampR = basePos + new Vector3(0f, 7.85f, 0f) + right * 1.65f;
+        CreateVisualCube(root, "Median LED Lamp L", lampL, new Vector3(0.85f, 0.16f, 0.45f), roadRot, lampMat);
+        CreateVisualCube(root, "Median LED Lamp R", lampR, new Vector3(0.85f, 0.16f, 0.45f), roadRot, lampMat);
+        AbujaAtmosphereManager.Instance?.RegisterStreetlightPosition(basePos + new Vector3(0f, 7.85f, 0f));
     }
 
     static void CreateAbujaBusShelter(GameObject root, Vector3 basePos, Quaternion roadRot, bool isLeftSide)
@@ -2747,44 +3098,75 @@ public static class RaceWorldBuilder
 
                 if (includeRoadMarkings)
                 {
-                    // Central dual-carriageway divider concrete band + flanking Abuja amber-yellow lines
-                    if (u >= 0.482f && u <= 0.518f)
+                    if (IsAirportCorridorMode)
                     {
-                        pixelColor = new Color(0.20f, 0.21f, 0.23f, 1f) * fineGrain;
+                        // Authentic Abuja Airport Road one-way 4-lane expressway markings:
+                        // solid yellow inner median edge, 3 dashed white lane dividers, solid white outer shoulder line.
+                        float innerYellow = 1f - Mathf.Clamp01((Mathf.Abs(u - 0.040f) - 0.0065f) / 0.0025f);
+                        float outerWhite = 1f - Mathf.Clamp01((Mathf.Abs(u - 0.960f) - 0.0065f) / 0.0025f);
+                        float d1 = 1f - Mathf.Clamp01((Mathf.Abs(u - 0.280f) - 0.0055f) / 0.0025f);
+                        float d2 = 1f - Mathf.Clamp01((Mathf.Abs(u - 0.520f) - 0.0055f) / 0.0025f);
+                        float d3 = 1f - Mathf.Clamp01((Mathf.Abs(u - 0.760f) - 0.0055f) / 0.0025f);
+                        float dashV = (v >= 0.16f && v <= 0.64f) ? 1f : 0f;
+                        float dashMask = Mathf.Max(d1, Mathf.Max(d2, d3)) * dashV;
+
+                        if (innerYellow > 0f)
+                        {
+                            pixelColor = Color.Lerp(pixelColor, yellowPaint * fineGrain, innerYellow * 0.96f);
+                            smoothByte = 150;
+                        }
+                        else if (dashMask > 0f)
+                        {
+                            pixelColor = Color.Lerp(pixelColor, whitePaint * fineGrain, dashMask * 0.94f);
+                            smoothByte = 150;
+                        }
+                        else if (outerWhite > 0f)
+                        {
+                            pixelColor = Color.Lerp(pixelColor, whitePaint * fineGrain, outerWhite * 0.96f);
+                            smoothByte = 150;
+                        }
                     }
-
-                    float distYellow1 = Mathf.Abs(u - 0.476f);
-                    float distYellow2 = Mathf.Abs(u - 0.524f);
-                    float yellowMask1 = 1f - Mathf.Clamp01((distYellow1 - 0.0055f) / 0.0025f);
-                    float yellowMask2 = 1f - Mathf.Clamp01((distYellow2 - 0.0055f) / 0.0025f);
-                    float yellowMask = Mathf.Max(yellowMask1, yellowMask2);
-
-                    // Four-lane dashed white dividers
-                    float distDot1 = Mathf.Abs(u - 0.250f);
-                    float distDot2 = Mathf.Abs(u - 0.750f);
-                    float dotMaskU = Mathf.Max(1f - Mathf.Clamp01((distDot1 - 0.0065f) / 0.0025f), 1f - Mathf.Clamp01((distDot2 - 0.0065f) / 0.0025f));
-                    float dotMaskV = (v >= 0.18f && v <= 0.68f) ? 1f : 0f;
-                    float dotMask = dotMaskU * dotMaskV;
-
-                    // Crisp outer shoulder lines
-                    float distEdge1 = Mathf.Abs(u - 0.035f);
-                    float distEdge2 = Mathf.Abs(u - 0.965f);
-                    float edgeMask = Mathf.Max(1f - Mathf.Clamp01((distEdge1 - 0.0075f) / 0.0025f), 1f - Mathf.Clamp01((distEdge2 - 0.0075f) / 0.0025f));
-
-                    if (yellowMask > 0f)
+                    else
                     {
-                        pixelColor = Color.Lerp(pixelColor, yellowPaint * fineGrain, yellowMask * 0.96f);
-                        smoothByte = 145;
-                    }
-                    else if (dotMask > 0f)
-                    {
-                        pixelColor = Color.Lerp(pixelColor, whitePaint * fineGrain, dotMask * 0.96f);
-                        smoothByte = 145;
-                    }
-                    else if (edgeMask > 0f)
-                    {
-                        pixelColor = Color.Lerp(pixelColor, whitePaint * fineGrain, edgeMask * 0.96f);
-                        smoothByte = 145;
+                        // Central dual-carriageway divider concrete band + flanking Abuja amber-yellow lines
+                        if (u >= 0.482f && u <= 0.518f)
+                        {
+                            pixelColor = new Color(0.20f, 0.21f, 0.23f, 1f) * fineGrain;
+                        }
+
+                        float distYellow1 = Mathf.Abs(u - 0.476f);
+                        float distYellow2 = Mathf.Abs(u - 0.524f);
+                        float yellowMask1 = 1f - Mathf.Clamp01((distYellow1 - 0.0055f) / 0.0025f);
+                        float yellowMask2 = 1f - Mathf.Clamp01((distYellow2 - 0.0055f) / 0.0025f);
+                        float yellowMask = Mathf.Max(yellowMask1, yellowMask2);
+
+                        // Four-lane dashed white dividers
+                        float distDot1 = Mathf.Abs(u - 0.250f);
+                        float distDot2 = Mathf.Abs(u - 0.750f);
+                        float dotMaskU = Mathf.Max(1f - Mathf.Clamp01((distDot1 - 0.0065f) / 0.0025f), 1f - Mathf.Clamp01((distDot2 - 0.0065f) / 0.0025f));
+                        float dotMaskV = (v >= 0.18f && v <= 0.68f) ? 1f : 0f;
+                        float dotMask = dotMaskU * dotMaskV;
+
+                        // Crisp outer shoulder lines
+                        float distEdge1 = Mathf.Abs(u - 0.035f);
+                        float distEdge2 = Mathf.Abs(u - 0.965f);
+                        float edgeMask = Mathf.Max(1f - Mathf.Clamp01((distEdge1 - 0.0075f) / 0.0025f), 1f - Mathf.Clamp01((distEdge2 - 0.0075f) / 0.0025f));
+
+                        if (yellowMask > 0f)
+                        {
+                            pixelColor = Color.Lerp(pixelColor, yellowPaint * fineGrain, yellowMask * 0.96f);
+                            smoothByte = 145;
+                        }
+                        else if (dotMask > 0f)
+                        {
+                            pixelColor = Color.Lerp(pixelColor, whitePaint * fineGrain, dotMask * 0.96f);
+                            smoothByte = 145;
+                        }
+                        else if (edgeMask > 0f)
+                        {
+                            pixelColor = Color.Lerp(pixelColor, whitePaint * fineGrain, edgeMask * 0.96f);
+                            smoothByte = 145;
+                        }
                     }
                 }
 
@@ -2950,45 +3332,225 @@ public static class RaceWorldBuilder
     static Material CreateBuildingFacadeMaterial(string name, Color frameColor, Color windowGlassColor, Color litWindowColor, int columns, int floors, float smoothness, float metallic)
     {
         Material material = CreateMaterial(name, Color.white, smoothness, metallic);
-        int width = 256;
-        int height = 256;
-        Texture2D texture = new Texture2D(width, height, TextureFormat.RGBA32, true);
-        Color32[] pixels = new Color32[width * height];
-        int colWidth = Mathf.Max(8, width / Mathf.Max(1, columns));
-        int rowHeight = Mathf.Max(8, height / Mathf.Max(1, floors));
+        int size = Application.isMobilePlatform ? 256 : 512;
+        Texture2D albedoTex = new Texture2D(size, size, TextureFormat.RGBA32, true);
+        Texture2D metGlossTex = new Texture2D(size, size, TextureFormat.RGBA32, true, true);
+        Texture2D emitTex = new Texture2D(size, size, TextureFormat.RGBA32, true);
+        Color32[] pixels = new Color32[size * size];
+        Color32[] metGloss = new Color32[size * size];
+        Color32[] emitPixels = new Color32[size * size];
+        float[] heightField = new float[size * size];
 
-        for (int y = 0; y < height; y++)
+        int colWidth = Mathf.Max(12, size / Mathf.Max(1, columns));
+        int rowHeight = Mathf.Max(12, size / Mathf.Max(1, floors));
+        int mullionX = Mathf.Max(2, colWidth / 10);
+        int spandrelY = Mathf.Max(3, rowHeight / 4);
+        byte glassSmooth = (byte)Mathf.Clamp(Mathf.RoundToInt(Mathf.Max(0.82f, smoothness) * 255f), 0, 255);
+        byte glassMetal = (byte)Mathf.Clamp(Mathf.RoundToInt(Mathf.Max(0.45f, metallic) * 255f), 0, 255);
+
+        for (int y = 0; y < size; y++)
         {
             int floorIdx = y / rowHeight;
             int localY = y % rowHeight;
-            bool isHorizontalMullion = localY < 3 || localY > rowHeight - 3;
+            bool isSpandrel = localY < spandrelY || localY > rowHeight - 2;
 
-            for (int x = 0; x < width; x++)
+            for (int x = 0; x < size; x++)
             {
                 int colIdx = x / colWidth;
                 int localX = x % colWidth;
-                bool isVerticalMullion = localX < 3 || localX > colWidth - 3;
+                bool isMullion = localX < mullionX || localX > colWidth - mullionX;
+                int pIdx = y * size + x;
 
-                if (isHorizontalMullion || isVerticalMullion)
+                if (isSpandrel || isMullion)
                 {
-                    pixels[y * width + x] = frameColor;
+                    float concreteVar = 0.90f + Mathf.PerlinNoise(x * 0.14f, y * 0.14f) * 0.18f;
+                    pixels[pIdx] = frameColor * concreteVar;
+                    metGloss[pIdx] = new Color32(18, 18, 18, 32); // Matte concrete (0.12)
+                    emitPixels[pIdx] = new Color32(0, 0, 0, 255);
+                    heightField[pIdx] = isSpandrel ? 0.95f : 0.78f;
                 }
                 else
                 {
-                    float hash = Mathf.Sin((colIdx * 17.3f) + (floorIdx * 31.7f)) * 43758.5453f;
+                    float hash = Mathf.Sin((colIdx * 17.3f) + (floorIdx * 31.7f) + name.Length * 5.1f) * 43758.5453f;
                     hash = hash - Mathf.Floor(hash);
-                    Color paneColor = hash > 0.72f ? Color.Lerp(windowGlassColor, litWindowColor, 0.65f) : Color.Lerp(windowGlassColor, frameColor * 0.65f, hash * 0.35f);
-                    pixels[y * width + x] = paneColor;
+                    float gradY = (float)(localY - spandrelY) / Mathf.Max(1f, rowHeight - spandrelY);
+                    Color paneColor = Color.Lerp(windowGlassColor * 0.72f, windowGlassColor * 1.15f, gradY * 0.65f);
+                    paneColor = Color.Lerp(paneColor, frameColor * 0.45f, hash * 0.25f);
+                    pixels[pIdx] = paneColor;
+                    metGloss[pIdx] = new Color32(glassMetal, glassMetal, glassMetal, glassSmooth);
+                    heightField[pIdx] = 0.15f;
+
+                    bool isLit = hash > 0.64f;
+                    if (isLit)
+                    {
+                        float warmMix = (hash * 13.7f) - Mathf.Floor(hash * 13.7f);
+                        Color winGlow = Color.Lerp(litWindowColor, new Color(0.76f, 0.88f, 1.0f), warmMix > 0.72f ? 0.6f : 0.0f);
+                        float br = (0.45f + 0.55f * (1f - Mathf.Abs(gradY - 0.5f))) * 0.85f;
+                        emitPixels[pIdx] = winGlow * br;
+                    }
+                    else
+                    {
+                        emitPixels[pIdx] = new Color32(0, 0, 0, 255);
+                    }
                 }
             }
         }
-        texture.SetPixels32(pixels);
-        texture.Apply();
-        texture.wrapMode = TextureWrapMode.Repeat;
-        texture.filterMode = FilterMode.Bilinear;
-        material.mainTexture = texture;
+
+        albedoTex.SetPixels32(pixels);
+        albedoTex.Apply(true, false);
+        albedoTex.wrapMode = TextureWrapMode.Repeat;
+        albedoTex.filterMode = FilterMode.Trilinear;
+        albedoTex.anisoLevel = 8;
+
+        metGlossTex.SetPixels32(metGloss);
+        metGlossTex.Apply(true, false);
+        metGlossTex.wrapMode = TextureWrapMode.Repeat;
+        metGlossTex.filterMode = FilterMode.Trilinear;
+
+        emitTex.SetPixels32(emitPixels);
+        emitTex.Apply(true, false);
+        emitTex.wrapMode = TextureWrapMode.Repeat;
+        emitTex.filterMode = FilterMode.Trilinear;
+
+        Texture2D normTex = BuildTileableNormalMap(heightField, size, 1.15f);
+
+        material.mainTexture = albedoTex;
+        if (material.HasProperty("_BaseMap")) material.SetTexture("_BaseMap", albedoTex);
+        if (material.HasProperty("_BumpMap")) material.SetTexture("_BumpMap", normTex);
+        if (material.HasProperty("_BumpScale")) material.SetFloat("_BumpScale", 0.7f);
+        material.EnableKeyword("_NORMALMAP");
+        if (material.HasProperty("_MetallicGlossMap")) material.SetTexture("_MetallicGlossMap", metGlossTex);
+        material.EnableKeyword("_METALLICSPECGLOSSMAP");
+        if (material.HasProperty("_EmissionMap")) material.SetTexture("_EmissionMap", emitTex);
+        if (material.HasProperty("_EmissionColor")) material.SetColor("_EmissionColor", Color.black);
+        material.EnableKeyword("_EMISSION");
+
+        facadeMaterials.Add(material);
         return material;
     }
+
+    static Material CreateAbujaCorridorGroundMaterial()
+    {
+        Material mat = CreateMaterial("Runtime_AbujaCorridorGround", Color.white, 0.08f, 0.0f);
+        int size = Application.isMobilePlatform ? 256 : 512;
+        Texture2D albedo = new Texture2D(size, size, TextureFormat.RGBA32, true);
+        Color32[] pixels = new Color32[size * size];
+        float[] heightField = new float[size * size];
+
+        Color savannaGreen = new Color(0.24f, 0.34f, 0.16f, 1f);
+        Color dryGrass = new Color(0.45f, 0.40f, 0.23f, 1f);
+        Color lateriteRed = new Color(0.56f, 0.29f, 0.16f, 1f);
+        Color gravelEdge = new Color(0.46f, 0.42f, 0.36f, 1f);
+
+        for (int y = 0; y < size; y++)
+        {
+            float fy = (float)y / size;
+            for (int x = 0; x < size; x++)
+            {
+                float fx = (float)x / size;
+                // Seamless periodic coordinates via toroidal wrap
+                float u1 = Mathf.Cos(fx * Mathf.PI * 2f) * 1.4f + 3.2f;
+                float v1 = Mathf.Sin(fx * Mathf.PI * 2f) * 1.4f + 3.2f;
+                float u2 = Mathf.Cos(fy * Mathf.PI * 2f) * 1.4f + 5.7f;
+                float v2 = Mathf.Sin(fy * Mathf.PI * 2f) * 1.4f + 5.7f;
+                float macro = Mathf.PerlinNoise(u1 + u2 * 0.4f, v1 + v2 * 0.4f);
+                float med = Mathf.PerlinNoise(fx * 18f + 1.3f, fy * 18f + 4.1f);
+                float fine = Mathf.PerlinNoise(fx * 64f + 9.2f, fy * 64f + 2.7f);
+
+                Color c = Color.Lerp(savannaGreen, dryGrass, Mathf.Clamp01(macro * 1.15f - 0.15f));
+                float redSoilMask = Mathf.Clamp01((med - 0.50f) * 2.4f);
+                c = Color.Lerp(c, lateriteRed, redSoilMask * 0.72f);
+                if (fine > 0.74f) c = Color.Lerp(c, gravelEdge, 0.38f);
+                float grit = 0.86f + fine * 0.28f;
+                pixels[y * size + x] = c * grit;
+                heightField[y * size + x] = macro * 0.35f + med * 0.35f + fine * 0.30f;
+            }
+        }
+
+        albedo.SetPixels32(pixels);
+        albedo.Apply(true, false);
+        albedo.wrapMode = TextureWrapMode.Repeat;
+        albedo.filterMode = FilterMode.Trilinear;
+        albedo.anisoLevel = 8;
+
+        Texture2D norm = BuildTileableNormalMap(heightField, size, 1.35f);
+        mat.mainTexture = albedo;
+        if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", albedo);
+        if (mat.HasProperty("_BumpMap")) mat.SetTexture("_BumpMap", norm);
+        if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", 0.75f);
+        mat.EnableKeyword("_NORMALMAP");
+        return mat;
+    }
+
+    static Material CreateAlphaCutoutFoliageMaterial(string name, bool isPalm)
+    {
+        Material mat = CreateMaterial(name, Color.white, 0.22f, 0.0f);
+        int size = 256;
+        Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, true);
+        Color32[] pixels = new Color32[size * size];
+
+        for (int y = 0; y < size; y++)
+        {
+            float v = (float)y / (size - 1);
+            for (int x = 0; x < size; x++)
+            {
+                float u = (float)x / (size - 1);
+                float alpha = 0f;
+                Color col = new Color(0.14f, 0.34f, 0.11f, 1f);
+
+                if (isPalm)
+                {
+                    float dx = Mathf.Abs(u - 0.5f) * 2f;
+                    float spine = dx < 0.07f * (1f - v * 0.65f) ? 1f : 0f;
+                    float taper = Mathf.Sin(Mathf.Clamp01(v) * Mathf.PI * 0.96f);
+                    float leafletWave = Mathf.Abs(Mathf.Sin((v * 20f - dx * 2.4f) * Mathf.PI));
+                    float leafletEnv = (dx < taper * 0.95f) && (leafletWave > 0.28f) ? 1f : 0f;
+                    alpha = Mathf.Max(spine, leafletEnv);
+                    float shade = 0.72f + 0.38f * v - dx * 0.20f;
+                    col = Color.Lerp(new Color(0.12f, 0.28f, 0.09f), new Color(0.28f, 0.48f, 0.15f), shade);
+                    if (spine > 0.5f) col = new Color(0.32f, 0.38f, 0.16f);
+                }
+                else
+                {
+                    // Irregular feathery savanna acacia leaf canopy cluster
+                    float dx = (u - 0.5f) * 2f;
+                    float dy = (v - 0.48f) * 2.1f;
+                    float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                    float n1 = Mathf.PerlinNoise(u * 6.5f + 2.1f, v * 6.5f + 5.3f);
+                    float n2 = Mathf.PerlinNoise(u * 18f + 9.4f, v * 18f + 1.7f);
+                    float edge = dist - (n1 * 0.34f + n2 * 0.20f);
+                    alpha = edge < 0.66f ? 1f : 0f;
+                    float sunLit = Mathf.Clamp01(v * 0.85f + n2 * 0.35f - 0.1f);
+                    col = Color.Lerp(new Color(0.11f, 0.25f, 0.09f), new Color(0.28f, 0.44f, 0.15f), sunLit);
+                }
+
+                pixels[y * size + x] = new Color32(
+                    (byte)Mathf.Clamp(Mathf.RoundToInt(col.r * 255f), 0, 255),
+                    (byte)Mathf.Clamp(Mathf.RoundToInt(col.g * 255f), 0, 255),
+                    (byte)Mathf.Clamp(Mathf.RoundToInt(col.b * 255f), 0, 255),
+                    (byte)(alpha > 0.5f ? 255 : 0)
+                );
+            }
+        }
+
+        tex.SetPixels32(pixels);
+        tex.Apply(true, false);
+        tex.wrapMode = TextureWrapMode.Clamp;
+        tex.filterMode = FilterMode.Trilinear;
+
+        mat.mainTexture = tex;
+        if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", tex);
+        if (mat.HasProperty("_AlphaClip")) mat.SetFloat("_AlphaClip", 1f);
+        if (mat.HasProperty("_Cutoff")) mat.SetFloat("_Cutoff", 0.42f);
+        if (mat.HasProperty("_Cull")) mat.SetFloat("_Cull", 0f);
+        if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 0f);
+        mat.EnableKeyword("_ALPHATEST_ON");
+        mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.AlphaTest;
+        return mat;
+    }
+
+    static Material CreatePalmFrondMaterial() => CreateAlphaCutoutFoliageMaterial("Runtime_PalmFrondCutout", true);
+    static Material CreateAcaciaFoliageMaterial() => CreateAlphaCutoutFoliageMaterial("Runtime_AcaciaFoliageCutout", false);
 
     static Material CreateGraffitiMaterial(string name, Color baseColor, Color tagColor1, Color tagColor2, Color tagColor3)
     {

@@ -493,7 +493,7 @@ public class RaceBootstrap : MonoBehaviour
         text.alignment = TextAnchor.UpperLeft;
         text.supportRichText = true;
         text.raycastTarget = false;
-        text.text = "ABUJA CENTRAL SPRINT";
+        text.text = "CAPITAL RACING GAME";
 
         RectTransform rect = text.GetComponent<RectTransform>();
         rect.anchorMin = new Vector2(0f, 1f);
@@ -550,7 +550,7 @@ public class RaceBootstrap : MonoBehaviour
         panelObject.transform.SetParent(parent, false);
 
         Image panelImage = panelObject.GetComponent<Image>();
-        panelImage.color = new Color(0.015f, 0.035f, 0.055f, 0.76f);
+        panelImage.color = new Color(0.025f, 0.045f, 0.085f, 0.82f);
         panelImage.raycastTarget = false;
 
         RectTransform panelRect = panelObject.GetComponent<RectTransform>();
@@ -559,6 +559,26 @@ public class RaceBootstrap : MonoBehaviour
         panelRect.pivot = pivot;
         panelRect.anchoredPosition = position;
         panelRect.sizeDelta = size;
+
+        // Subtle outer border frame
+        Outline border = panelObject.AddComponent<Outline>();
+        border.effectColor = new Color(1f, 1f, 1f, 0.14f);
+        border.effectDistance = new Vector2(1.5f, -1.5f);
+
+        // Sleek 3px Asphalt-style accent bar along top edge
+        GameObject accent = new GameObject(name + "_AccentBar", typeof(RectTransform), typeof(Image));
+        accent.transform.SetParent(panelObject.transform, false);
+        Image accentImg = accent.GetComponent<Image>();
+        accentImg.raycastTarget = false;
+        accentImg.color = name.Contains("Top")
+            ? new Color(0.0f, 0.831f, 0.416f, 0.96f)   // Nigerian Emerald #00D46A
+            : new Color(0.0f, 0.898f, 1.0f, 0.96f);    // Electric Cyan #00E5FF
+        RectTransform aRt = accent.GetComponent<RectTransform>();
+        aRt.anchorMin = new Vector2(0f, 1f);
+        aRt.anchorMax = new Vector2(1f, 1f);
+        aRt.pivot = new Vector2(0.5f, 1f);
+        aRt.anchoredPosition = Vector2.zero;
+        aRt.sizeDelta = new Vector2(0f, 3f);
     }
 
     static Font GetDefaultFont()

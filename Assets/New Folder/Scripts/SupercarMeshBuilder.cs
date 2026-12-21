@@ -17,6 +17,8 @@ public class SupercarRig
     public Light underglowLight;
     public Light headlightL;
     public Light headlightR;
+    public GameObject headlightBeamL;
+    public GameObject headlightBeamR;
     public Light tailLightSource;
     public TrailRenderer leftWindTrail;
     public TrailRenderer rightWindTrail;
@@ -71,14 +73,19 @@ public static class SupercarMeshBuilder
         bodyRoot.transform.localRotation = Quaternion.identity;
         bodyRoot.transform.localScale = Vector3.one;
 
-        Material paintMat = CreateMaterial(bodyColor, bodyColor * 0.14f, 0.94f, 0.72f);
-        Material carbonMat = CreateMaterial(new Color(0.09f, 0.10f, 0.12f), Color.black, 0.70f, 0.45f);
-        Material canopyGlassMat = CreateMaterial(new Color(0.04f, 0.08f, 0.14f), new Color(0.02f, 0.10f, 0.20f), 0.98f, 0.90f);
-        Material stripeMat = CreateMaterial(stripeColor, stripeColor * 0.25f, 0.90f, 0.80f);
-        Material drlHeadlightMat = CreateMaterial(new Color(0.75f, 0.98f, 1f), new Color(1.4f, 2.8f, 3.6f), 0.96f, 0.2f);
-        Material taillightMat = CreateMaterial(new Color(1f, 0.08f, 0.12f), new Color(3.2f, 0.18f, 0.22f), 0.96f, 0.2f);
-        Material rimMat = CreateMaterial(new Color(0.88f, 0.78f, 0.34f), Color.black, 0.92f, 0.90f);
-        Material caliperMat = CreateMaterial(new Color(0.92f, 0.12f, 0.12f), Color.black, 0.65f, 0.35f);
+        Material paintMat = CreateMaterial(bodyColor, Color.black, 0.92f, 0.78f);
+        if (paintMat.HasProperty("_ClearCoat")) paintMat.SetFloat("_ClearCoat", 1f);
+        if (paintMat.HasProperty("_ClearCoatMask")) paintMat.SetFloat("_ClearCoatMask", 0.88f);
+        if (paintMat.HasProperty("_ClearCoatSmoothness")) paintMat.SetFloat("_ClearCoatSmoothness", 0.96f);
+        paintMat.EnableKeyword("_CLEARCOAT");
+        Material carbonMat = CreateMaterial(new Color(0.08f, 0.09f, 0.11f), Color.black, 0.72f, 0.45f);
+        Material canopyGlassMat = CreateMaterial(new Color(0.03f, 0.06f, 0.11f), new Color(0.01f, 0.04f, 0.09f), 0.99f, 0.94f);
+        Material stripeMat = CreateMaterial(stripeColor, stripeColor * 0.12f, 0.90f, 0.80f);
+        Material drlHeadlightMat = CreateMaterial(new Color(0.82f, 0.98f, 1f), new Color(1.8f, 3.2f, 4.0f), 0.96f, 0.2f);
+        Material taillightMat = CreateMaterial(new Color(1f, 0.08f, 0.12f), new Color(3.6f, 0.18f, 0.22f), 0.96f, 0.2f);
+        Material rimMat = CreateMaterial(new Color(0.88f, 0.78f, 0.34f), Color.black, 0.94f, 0.92f);
+        Material brakeDiscMat = CreateMaterial(new Color(0.55f, 0.57f, 0.60f), Color.black, 0.82f, 0.88f);
+        Material caliperMat = CreateMaterial(new Color(0.92f, 0.12f, 0.12f), Color.black, 0.68f, 0.35f);
         Material exhaustFlameMat = CreateMaterial(new Color(0.12f, 0.88f, 1f, 0.95f), new Color(0.4f, 2.4f, 3.8f), 0.95f, 0.1f);
 
         SupercarRig rig = new SupercarRig
@@ -87,6 +94,24 @@ public static class SupercarMeshBuilder
             stuntVisualRoot = bodyRoot.transform,
             exhaustFlameMat = exhaustFlameMat
         };
+
+        // Optional drop-in real 3D supercar prefab from Assets/Resources/Models/PlayerCar or RivalCar
+        GameObject customModel;
+        if (AbujaAssetRegistry.TryInstantiateModel(isPlayer ? "PlayerCar" : "RivalCar", bodyRoot.transform, Vector3.zero, Quaternion.identity, Vector3.one, out customModel))
+        {
+            Renderer firstMesh = customModel.GetComponentInChildren<Renderer>();
+            rig.mainChassisRenderer = firstMesh;
+            rig.headlightL = BuildHeadlightSpot(bodyRoot.transform, "Headlight_L", new Vector3(-0.68f, 0.06f, 2.15f), isPlayer);
+            rig.headlightR = BuildHeadlightSpot(bodyRoot.transform, "Headlight_R", new Vector3(0.68f, 0.06f, 2.15f), isPlayer);
+            rig.headlightBeamL = CreateHeadlightBeam(bodyRoot.transform, "HeadlightBeam_L", new Vector3(-0.68f, 0.02f, 5.2f));
+            rig.headlightBeamR = CreateHeadlightBeam(bodyRoot.transform, "HeadlightBeam_R", new Vector3(0.68f, 0.02f, 5.2f));
+            rig.underglowLight = BuildUnderglowLight(bodyRoot.transform, underglowColor, isPlayer);
+            if (isPlayer)
+            {
+                AttachPlayerExtras(bodyRoot.transform, rig, exhaustFlameMat);
+            }
+            return rig;
+        }
 
         // 1. Sculpted Aerodynamic Hypercar Hull Mesh
         EnsureMeshes();
@@ -158,6 +183,7 @@ public static class SupercarMeshBuilder
             rig.wheelSpinTransforms[i] = spinHub.transform;
 
             CreatePrimitiveVisual(spinHub.transform, "TireRubber", PrimitiveType.Cylinder, Vector3.zero, new Vector3(0.68f, 0.14f, 0.68f), Quaternion.Euler(0f, 0f, 90f), carbonMat);
+            CreatePrimitiveVisual(spinHub.transform, "BrakeDisc", PrimitiveType.Cylinder, Vector3.zero, new Vector3(0.38f, 0.146f, 0.38f), Quaternion.Euler(0f, 0f, 90f), brakeDiscMat);
             CreatePrimitiveVisual(spinHub.transform, "AlloyHub", PrimitiveType.Cylinder, Vector3.zero, new Vector3(0.46f, 0.15f, 0.46f), Quaternion.Euler(0f, 0f, 90f), rimMat);
             CreatePrimitiveVisual(spinHub.transform, "SpokeBarA", PrimitiveType.Cube, Vector3.zero, new Vector3(0.32f, 0.08f, 0.42f), Quaternion.identity, carbonMat);
             CreatePrimitiveVisual(spinHub.transform, "SpokeBarB", PrimitiveType.Cube, Vector3.zero, new Vector3(0.32f, 0.42f, 0.08f), Quaternion.identity, carbonMat);
@@ -174,78 +200,93 @@ public static class SupercarMeshBuilder
         rig.rightExhaustFlame = flameR.transform;
 
         // 9. Neon Underglow
+        rig.underglowLight = BuildUnderglowLight(bodyRoot.transform, underglowColor, isPlayer);
+
+        // 10. Dual Spot Headlights + Volumetric Beam Cones
+        rig.headlightL = BuildHeadlightSpot(bodyRoot.transform, "Headlight_L", new Vector3(-0.68f, 0.06f, 2.15f), isPlayer);
+        rig.headlightR = BuildHeadlightSpot(bodyRoot.transform, "Headlight_R", new Vector3(0.68f, 0.06f, 2.15f), isPlayer);
+        if (isPlayer)
+        {
+            rig.headlightBeamL = CreateHeadlightBeam(bodyRoot.transform, "HeadlightBeam_L", new Vector3(-0.68f, -0.02f, 5.4f));
+            rig.headlightBeamR = CreateHeadlightBeam(bodyRoot.transform, "HeadlightBeam_R", new Vector3(0.68f, -0.02f, 5.4f));
+            AttachPlayerExtras(bodyRoot.transform, rig, exhaustFlameMat);
+        }
+
+        return rig;
+    }
+
+    static Light BuildUnderglowLight(Transform parent, Color underglowColor, bool isPlayer)
+    {
         GameObject ugObj = new GameObject("UnderglowLight");
-        ugObj.transform.SetParent(bodyRoot.transform, false);
+        ugObj.transform.SetParent(parent, false);
         ugObj.transform.localPosition = new Vector3(0f, -0.35f, 0f);
         Light ug = ugObj.AddComponent<Light>();
         ug.type = LightType.Point;
         ug.color = underglowColor;
-        ug.range = 6.5f;
-        ug.intensity = isPlayer ? 3.2f : 2.2f;
-        rig.underglowLight = ug;
+        ug.range = 6.8f;
+        ug.intensity = isPlayer ? 2.8f : 1.8f;
+        return ug;
+    }
 
-        // 10. Dual Spot Headlights
-        GameObject hlObj = new GameObject("Headlight_L");
-        hlObj.transform.SetParent(bodyRoot.transform, false);
-        hlObj.transform.localPosition = new Vector3(-0.68f, 0.06f, 2.15f);
+    static Light BuildHeadlightSpot(Transform parent, string name, Vector3 localPos, bool isPlayer)
+    {
+        GameObject hlObj = new GameObject(name);
+        hlObj.transform.SetParent(parent, false);
+        hlObj.transform.localPosition = localPos;
         hlObj.transform.localRotation = Quaternion.Euler(5f, 0f, 0f);
         Light hl = hlObj.AddComponent<Light>();
         hl.type = LightType.Spot;
-        hl.range = isPlayer ? 65f : 42f;
-        hl.spotAngle = 62f;
-        hl.color = new Color(0.88f, 0.96f, 1f);
-        hl.intensity = isPlayer ? 0f : 4.0f;
-        rig.headlightL = hl;
+        hl.range = isPlayer ? 95f : 46f;
+        hl.spotAngle = 64f;
+        hl.color = new Color(0.92f, 0.97f, 1f);
+        hl.intensity = isPlayer ? 0f : 4.5f;
+        return hl;
+    }
 
-        GameObject hrObj = new GameObject("Headlight_R");
-        hrObj.transform.SetParent(bodyRoot.transform, false);
-        hrObj.transform.localPosition = new Vector3(0.68f, 0.06f, 2.15f);
-        hrObj.transform.localRotation = Quaternion.Euler(5f, 0f, 0f);
-        Light hr = hrObj.AddComponent<Light>();
-        hr.type = LightType.Spot;
-        hr.range = isPlayer ? 65f : 42f;
-        hr.spotAngle = 62f;
-        hr.color = new Color(0.88f, 0.96f, 1f);
-        hr.intensity = isPlayer ? 0f : 4.0f;
-        rig.headlightR = hr;
+    static GameObject CreateHeadlightBeam(Transform parent, string name, Vector3 localPos)
+    {
+        Shader s = Shader.Find("Sprites/Default") ?? Shader.Find("Universal Render Pipeline/Unlit");
+        Material beamMat = new Material(s) { color = new Color(0.86f, 0.95f, 1f, 0.065f) };
+        GameObject beam = CreatePrimitiveVisual(parent, name, PrimitiveType.Cylinder, localPos, new Vector3(0.95f, 3.2f, 0.35f), Quaternion.Euler(94f, 0f, 0f), beamMat);
+        beam.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+        beam.SetActive(false);
+        return beam;
+    }
 
-        if (isPlayer)
-        {
-            Shader auraShader = Shader.Find("Sprites/Default") ?? Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Standard");
-            Material auraMat = new Material(auraShader);
-            auraMat.color = new Color(0.75f, 0.15f, 1f, 0.28f);
-            GameObject auraObj = CreatePrimitiveVisual(bodyRoot.transform, "ShockwaveAura", PrimitiveType.Sphere, new Vector3(0f, 0.12f, 0f), Vector3.zero, Quaternion.identity, auraMat);
-            rig.shockwaveAuraTransform = auraObj.transform;
+    static void AttachPlayerExtras(Transform bodyRoot, SupercarRig rig, Material exhaustFlameMat)
+    {
+        Shader auraShader = Shader.Find("Sprites/Default") ?? Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Standard");
+        Material auraMat = new Material(auraShader);
+        auraMat.color = new Color(0.75f, 0.15f, 1f, 0.28f);
+        GameObject auraObj = CreatePrimitiveVisual(bodyRoot, "ShockwaveAura", PrimitiveType.Sphere, new Vector3(0f, 0.12f, 0f), Vector3.zero, Quaternion.identity, auraMat);
+        rig.shockwaveAuraTransform = auraObj.transform;
 
-            GameObject nlObj = new GameObject("NitroLight");
-            nlObj.transform.SetParent(bodyRoot.transform, false);
-            nlObj.transform.localPosition = new Vector3(0f, 0.05f, -2.55f);
-            Light nl = nlObj.AddComponent<Light>();
-            nl.type = LightType.Point;
-            nl.color = new Color(0.1f, 0.78f, 1f);
-            nl.range = 11f;
-            nl.intensity = 0f;
-            rig.nitroLight = nl;
+        GameObject nlObj = new GameObject("NitroLight");
+        nlObj.transform.SetParent(bodyRoot, false);
+        nlObj.transform.localPosition = new Vector3(0f, 0.05f, -2.55f);
+        Light nl = nlObj.AddComponent<Light>();
+        nl.type = LightType.Point;
+        nl.color = new Color(0.1f, 0.78f, 1f);
+        nl.range = 11f;
+        nl.intensity = 0f;
+        rig.nitroLight = nl;
 
-            GameObject tlObj = new GameObject("TailLight");
-            tlObj.transform.SetParent(bodyRoot.transform, false);
-            tlObj.transform.localPosition = new Vector3(0f, 0.18f, -2.35f);
-            Light tl = tlObj.AddComponent<Light>();
-            tl.type = LightType.Point;
-            tl.color = new Color(1f, 0.1f, 0.15f);
-            tl.range = 5.5f;
-            tl.intensity = 1.4f;
-            rig.tailLightSource = tl;
+        GameObject tlObj = new GameObject("TailLight");
+        tlObj.transform.SetParent(bodyRoot, false);
+        tlObj.transform.localPosition = new Vector3(0f, 0.18f, -2.35f);
+        Light tl = tlObj.AddComponent<Light>();
+        tl.type = LightType.Point;
+        tl.color = new Color(1f, 0.1f, 0.15f);
+        tl.range = 6.2f;
+        tl.intensity = 1.6f;
+        rig.tailLightSource = tl;
 
-            rig.leftWindTrail = CreateWingtipTrail(bodyRoot.transform, "WindTrail_L", new Vector3(-0.96f, 0.72f, -1.98f), exhaustFlameMat);
-            rig.rightWindTrail = CreateWingtipTrail(bodyRoot.transform, "WindTrail_R", new Vector3(0.96f, 0.72f, -1.98f), exhaustFlameMat);
+        rig.leftWindTrail = CreateWingtipTrail(bodyRoot, "WindTrail_L", new Vector3(-0.96f, 0.72f, -1.98f), exhaustFlameMat);
+        rig.rightWindTrail = CreateWingtipTrail(bodyRoot, "WindTrail_R", new Vector3(0.96f, 0.72f, -1.98f), exhaustFlameMat);
 
-            rig.leftSkidTrail = CreateSkidTrail(bodyRoot.transform, "SkidTrail_L", new Vector3(-0.88f, -0.49f, -1.32f));
-            rig.rightSkidTrail = CreateSkidTrail(bodyRoot.transform, "SkidTrail_R", new Vector3(0.88f, -0.49f, -1.32f));
-            rig.driftSmokeSystem = CreateDriftSmokeSystem(bodyRoot.transform, new Vector3(0f, -0.42f, -1.45f));
-        }
-
-        return rig;
+        rig.leftSkidTrail = CreateSkidTrail(bodyRoot, "SkidTrail_L", new Vector3(-0.88f, -0.49f, -1.32f));
+        rig.rightSkidTrail = CreateSkidTrail(bodyRoot, "SkidTrail_R", new Vector3(0.88f, -0.49f, -1.32f));
+        rig.driftSmokeSystem = CreateDriftSmokeSystem(bodyRoot, new Vector3(0f, -0.42f, -1.45f));
     }
 
     public static void AnimateWheels(SupercarRig rig, float forwardSpeed, float steerNormalized, float dt)
@@ -285,32 +326,114 @@ public static class SupercarMeshBuilder
 
     static Mesh BuildSculptedHullMesh()
     {
-        // Cross-section stations along Z (-2.22m rear -> +2.22m pointed wedge nose)
-        // Loop per station: 8 pts clockwise looking from +Z (back to front):
-        // Bottom-L, Belt-L, Top-Shoulder-L, Center-Deck-Top, Top-Shoulder-R, Belt-R, Bottom-R, Center-Belly
-        float[] zPos = { -2.22f, -1.75f, -0.85f, 0.25f, 1.35f, 1.98f, 2.22f };
-        float[] halfW = { 0.88f, 0.99f, 0.94f, 0.96f, 0.94f, 0.78f, 0.52f };
-        float[] yBot = { -0.22f, -0.26f, -0.26f, -0.26f, -0.26f, -0.26f, -0.22f };
-        float[] yBelt = { 0.12f, 0.14f, 0.08f, 0.10f, 0.14f, -0.02f, -0.14f };
-        float[] yTop = { 0.34f, 0.36f, 0.30f, 0.28f, 0.28f, 0.10f, -0.05f };
-        float[] yDeck = { 0.38f, 0.40f, 0.36f, 0.33f, 0.32f, 0.14f, -0.03f };
-        float[] topInset = { 0.80f, 0.86f, 0.82f, 0.84f, 0.82f, 0.68f, 0.44f };
-
-        return BuildLoftedClosedMesh("HypercarHullMesh", zPos, halfW, topInset, yBot, yBelt, yTop, yDeck);
+        // High-resolution 13-station aerodynamic wedge hypercar hull (16 ring pts -> silky reflections)
+        float[] zPos   = { -2.26f, -2.02f, -1.68f, -1.24f, -0.78f, -0.25f,  0.28f,  0.80f,  1.28f,  1.68f,  1.96f,  2.16f,  2.28f };
+        float[] halfW  = {  0.86f,  0.95f,  1.01f,  0.98f,  0.93f,  0.94f,  0.96f,  0.98f,  0.97f,  0.89f,  0.76f,  0.58f,  0.34f };
+        float[] yBot   = { -0.20f, -0.24f, -0.26f, -0.26f, -0.26f, -0.26f, -0.26f, -0.26f, -0.26f, -0.26f, -0.25f, -0.23f, -0.20f };
+        float[] yBelt  = {  0.12f,  0.15f,  0.16f,  0.12f,  0.09f,  0.10f,  0.11f,  0.15f,  0.16f,  0.10f,  0.00f, -0.09f, -0.15f };
+        float[] yTop   = {  0.34f,  0.38f,  0.40f,  0.36f,  0.31f,  0.29f,  0.29f,  0.32f,  0.31f,  0.23f,  0.12f,  0.02f, -0.06f };
+        float[] yDeck  = {  0.38f,  0.41f,  0.42f,  0.39f,  0.36f,  0.34f,  0.33f,  0.34f,  0.32f,  0.24f,  0.14f,  0.04f, -0.04f };
+        float[] topIns = {  0.78f,  0.84f,  0.88f,  0.85f,  0.81f,  0.82f,  0.84f,  0.86f,  0.83f,  0.75f,  0.64f,  0.46f,  0.24f };
+        return BuildSmoothLoftedMesh("HypercarHullMesh_HD", zPos, halfW, topIns, yBot, yBelt, yTop, yDeck, 16);
     }
 
     static Mesh BuildSculptedCanopyMesh()
     {
-        // Fastback glass cockpit sitting seamlessly atop chassis
-        float[] zPos = { -1.45f, -0.75f, 0.05f, 0.55f, 1.05f };
-        float[] halfW = { 0.58f, 0.72f, 0.72f, 0.68f, 0.58f };
-        float[] topInset = { 0.44f, 0.54f, 0.56f, 0.52f, 0.44f };
-        float[] yBot = { 0.30f, 0.28f, 0.26f, 0.25f, 0.24f };
-        float[] yBelt = { 0.40f, 0.54f, 0.60f, 0.50f, 0.28f };
-        float[] yTop = { 0.44f, 0.64f, 0.71f, 0.58f, 0.31f };
-        float[] yDeck = { 0.46f, 0.68f, 0.74f, 0.61f, 0.32f };
+        // High-resolution 9-station swept fastback glass cockpit (12 ring pts)
+        float[] zPos   = { -1.52f, -1.20f, -0.82f, -0.40f,  0.02f,  0.36f,  0.66f,  0.90f,  1.10f };
+        float[] halfW  = {  0.54f,  0.64f,  0.71f,  0.73f,  0.73f,  0.70f,  0.65f,  0.59f,  0.50f };
+        float[] topIns = {  0.40f,  0.48f,  0.53f,  0.55f,  0.56f,  0.54f,  0.50f,  0.45f,  0.38f };
+        float[] yBot   = {  0.31f,  0.30f,  0.28f,  0.27f,  0.26f,  0.25f,  0.25f,  0.24f,  0.23f };
+        float[] yBelt  = {  0.37f,  0.44f,  0.52f,  0.58f,  0.61f,  0.56f,  0.45f,  0.33f,  0.25f };
+        float[] yTop   = {  0.41f,  0.50f,  0.62f,  0.70f,  0.73f,  0.66f,  0.52f,  0.37f,  0.27f };
+        float[] yDeck  = {  0.43f,  0.53f,  0.66f,  0.74f,  0.76f,  0.69f,  0.55f,  0.39f,  0.28f };
+        return BuildSmoothLoftedMesh("HypercarCanopyMesh_HD", zPos, halfW, topIns, yBot, yBelt, yTop, yDeck, 12);
+    }
 
-        return BuildLoftedClosedMesh("HypercarCanopyMesh", zPos, halfW, topInset, yBot, yBelt, yTop, yDeck);
+    static Mesh BuildSmoothLoftedMesh(string meshName, float[] zPos, float[] halfW, float[] topInset, float[] yBot, float[] yBelt, float[] yTop, float[] yDeck, int ringPts)
+    {
+        int stations = zPos.Length;
+        int vertCount = stations * ringPts + 2;
+        Vector3[] verts = new Vector3[vertCount];
+        Vector2[] uvs = new Vector2[vertCount];
+
+        for (int s = 0; s < stations; s++)
+        {
+            float z = zPos[s];
+            float hw = halfW[s];
+            float ti = topInset[s];
+            float yb = yBot[s];
+            float ym = yBelt[s];
+            float yt = yTop[s];
+            float yd = yDeck[s];
+            float vCoord = (float)s / (stations - 1);
+
+            // 8 anchor profile control points around the cross-section (clockwise from +Z)
+            Vector2[] anchors = {
+                new Vector2(-hw * 0.92f, yb),
+                new Vector2(-hw, ym),
+                new Vector2(-ti, yt),
+                new Vector2(0f, yd),
+                new Vector2(ti, yt),
+                new Vector2(hw, ym),
+                new Vector2(hw * 0.92f, yb),
+                new Vector2(0f, yb - 0.02f)
+            };
+
+            int b = s * ringPts;
+            for (int k = 0; k < ringPts; k++)
+            {
+                float tRing = (float)k / ringPts * 8f;
+                int a0 = Mathf.FloorToInt(tRing) % 8;
+                int a1 = (a0 + 1) % 8;
+                float frac = tRing - Mathf.Floor(tRing);
+                Vector2 pt = Vector2.Lerp(anchors[a0], anchors[a1], frac);
+                verts[b + k] = new Vector3(pt.x, pt.y, z);
+                uvs[b + k] = new Vector2((float)k / ringPts, vCoord);
+            }
+        }
+
+        int backCenterIdx = stations * ringPts;
+        int frontCenterIdx = backCenterIdx + 1;
+        verts[backCenterIdx] = new Vector3(0f, (yBot[0] + yTop[0]) * 0.5f, zPos[0]);
+        verts[frontCenterIdx] = new Vector3(0f, (yBot[stations - 1] + yTop[stations - 1]) * 0.5f, zPos[stations - 1]);
+        uvs[backCenterIdx] = new Vector2(0.5f, 0f);
+        uvs[frontCenterIdx] = new Vector2(0.5f, 1f);
+
+        int[] tris = new int[((stations - 1) * ringPts * 2 + ringPts * 2) * 3];
+        int t = 0;
+        for (int s = 0; s < stations - 1; s++)
+        {
+            for (int k = 0; k < ringPts; k++)
+            {
+                int kNext = (k + 1) % ringPts;
+                int a00 = s * ringPts + k;
+                int a10 = (s + 1) * ringPts + k;
+                int a01 = s * ringPts + kNext;
+                int a11 = (s + 1) * ringPts + kNext;
+                tris[t++] = a00; tris[t++] = a10; tris[t++] = a01;
+                tris[t++] = a01; tris[t++] = a10; tris[t++] = a11;
+            }
+        }
+        for (int k = 0; k < ringPts; k++)
+        {
+            int kNext = (k + 1) % ringPts;
+            tris[t++] = backCenterIdx; tris[t++] = k; tris[t++] = kNext;
+        }
+        int frontBase = (stations - 1) * ringPts;
+        for (int k = 0; k < ringPts; k++)
+        {
+            int kNext = (k + 1) % ringPts;
+            tris[t++] = frontCenterIdx; tris[t++] = frontBase + kNext; tris[t++] = frontBase + k;
+        }
+
+        Mesh mesh = new Mesh { name = meshName };
+        mesh.vertices = verts;
+        mesh.uv = uvs;
+        mesh.triangles = tris;
+        mesh.RecalculateNormals();
+        mesh.RecalculateBounds();
+        return mesh;
     }
 
     static Mesh BuildLoftedClosedMesh(string meshName, float[] zPos, float[] halfW, float[] topInset, float[] yBot, float[] yBelt, float[] yTop, float[] yDeck)
