@@ -1,0 +1,46 @@
+{
+  "remoteManifestUrl": "",
+  "analyticsEndpoint": "",
+  "campaigns": [
+    {
+      "id": "abj_maitama_lounge_01",
+      "businessName": "Maitama Sky Lounge",
+      "tagline": "Rooftop Dining, Grill & Live Nights • Maitama Abuja",
+      "slotTag": "any",
+      "imageUrl": "",
+      "ctaUrl": "https://example.com/maitama-sky-lounge",
+      "rotateSeconds": 8,
+      "resourceFallback": "Billboards/ad_wuse_lounge"
+    },
+    {
+      "id": "abj_jabi_residences_02",
+      "businessName": "Jabi Lake Residences",
+      "tagline": "Waterfront Luxury Apartments & Villas • Jabi District",
+      "slotTag": "any",
+      "imageUrl": "",
+      "ctaUrl": "https://example.com/jabi-lake-residences",
+      "rotateSeconds": 8,
+      "resourceFallback": "Billboards/ad_jabi_estates"
+    },
+    {
+      "id": "abj_hyper_fiber_03",
+      "businessName": "ABJ Hyper 5G Fiber",
+      "tagline": "Ultra-Fast Symmetrical Fiber Across Wuse II, Gwarinpa & CBD",
+      "slotTag": "any",
+      "imageUrl": "",
+      "ctaUrl": "https://example.com/abj-hyper-fiber",
+      "rotateSeconds": 8,
+      "resourceFallback": "Billboards/ad_abj_fiber"
+    },
+    {
+      "id": "abj_capital_motors_04",
+      "businessName": "Capital Supercar Hub",
+      "tagline": "Exotic & Luxury Performance Vehicles • Wuse II Abuja",
+      "slotTag": "any",
+      "imageUrl": "",
+      "ctaUrl": "https://example.com/capital-supercar-hub",
+      "rotateSeconds": 8,
+      "resourceFallback": "Billboards/ad_capital_motors"
+    }
+  ]
+}
