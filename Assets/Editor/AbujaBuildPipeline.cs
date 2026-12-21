@@ -10,14 +10,14 @@ public static class AbujaBuildPipeline
 {
     private const string ScenePath = "Assets/Scenes/SampleScene.unity";
     private const string AndroidPackageId = "com.abujaracestudio.abujastreetrace";
-    private const string ApkOutputPath = "Build/AbujaStreetRace.apk";
-    private const string WindowsOutputPath = "Build/AbujaStreetRace.exe";
+    private const string ApkOutputPath = "Build/CapitalRacingGame.apk";
+    private const string WindowsOutputPath = "Build/CapitalRacingGame.exe";
 
-    [MenuItem("Abuja Street Race/Configure Android Settings")]
+    [MenuItem("Capital Racing Game/Configure Android Settings")]
     public static void ConfigureAndroidSettings()
     {
         PlayerSettings.companyName = "AbujaRaceStudio";
-        PlayerSettings.productName = "AbujaStreetRace";
+        PlayerSettings.productName = "Capital Racing Game";
         PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, AndroidPackageId);
         PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Standalone, AndroidPackageId);
         PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
@@ -33,7 +33,7 @@ public static class AbujaBuildPipeline
         Debug.Log("AbujaBuildPipeline: Android settings configured for Landscape IL2CPP ARM64 (API 35).");
     }
 
-    [MenuItem("Abuja Street Race/Build Android APK")]
+    [MenuItem("Capital Racing Game/Build Android APK")]
     public static void BuildAndroidApk()
     {
         ConfigureAndroidSettings();
@@ -62,7 +62,7 @@ public static class AbujaBuildPipeline
             EditorApplication.Exit(0);
     }
 
-    [MenuItem("Abuja Street Race/Build Windows EXE")]
+    [MenuItem("Capital Racing Game/Build Windows EXE")]
     public static void BuildWindowsExe()
     {
         Directory.CreateDirectory("Build");

@@ -1,4 +1,4 @@
-# Abuja Street Race (Unity 6 URP)
+# Capital Racing Game (Unity 6 URP)
 
 Arcade street racing game built in **Unity 6 (`6000.3.26f1`, URP)** featuring real **1:1 Abuja GIS geography** along the **Abuja City Gate ↔ Umaru Musa Yar'Adua Expressway (Airport Road) ↔ Bill Clinton Drive Roundabout U-Turn** corridor (`~57.5 km` divided dual-carriageway out-and-back circuit).
 
@@ -30,4 +30,4 @@ Arcade street racing game built in **Unity 6 (`6000.3.26f1`, URP)** featuring re
 ## Opening & Building
 1. Open the project folder in **Unity 6 (`6000.3.26f1`)** with URP and Android Build Support installed.
 2. Open `Assets/Scenes/SampleScene.unity` and press **Play**.
-3. To build binaries: use the top menu **Abuja Street Race → Configure Android Settings / Build Android APK / Build Windows EXE**.
+3. To build binaries: use the top menu **Capital Racing Game → Configure Android Settings / Build Android APK / Build Windows EXE**.

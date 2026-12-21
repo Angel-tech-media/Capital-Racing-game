@@ -376,7 +376,7 @@ public class RaceProgressTracker : MonoBehaviour
 
         RectTransform card = CreateMapRect(careerMenuPanelRect, "CareerCard", Vector2.zero, new Vector2(1060f, 640f), new Color(0.025f, 0.055f, 0.085f, 0.98f));
         CreateMapRect(card, "CareerHeaderBar", new Vector2(0f, 282f), new Vector2(1040f, 62f), new Color(0.01f, 0.42f, 0.22f, 0.98f));
-        CreateMapLabel(card, font, "★  ABUJA STREET RACE  •  CAREER SELECT  ★", new Vector2(0f, 282f), new Vector2(980f, 54f), 26, Color.white, FontStyle.Bold);
+        CreateMapLabel(card, font, "★  CAPITAL RACING GAME  •  CAREER SELECT  ★", new Vector2(0f, 282f), new Vector2(980f, 54f), 26, Color.white, FontStyle.Bold);
         careerHeaderStatsText = CreateMapLabel(card, font, "", new Vector2(0f, 224f), new Vector2(960f, 36f), 18, new Color(0.65f, 0.95f, 0.85f), FontStyle.Bold);
 
         careerEventButtons = new Button[CareerEventModes.Length];
@@ -874,7 +874,7 @@ public class RaceProgressTracker : MonoBehaviour
             shortDistrict = shortDistrict.Substring(0, 35) + "...";
 
         string topInfo =
-            $"<size=22><color=#53e6ff><b>ABUJA STREET RACE</b></color>  <color=#b8c8d4>•  {CircuitLengthMeters / 1000f:0.00} KM</color></size>\n" +
+            $"<size=22><color=#53e6ff><b>CAPITAL RACING GAME</b></color>  <color=#b8c8d4>•  {CircuitLengthMeters / 1000f:0.00} KM</color></size>\n" +
             $"<color=#62e6a5><b>GPS  {shortDistrict}</b></color>\n" +
             $"TIME  <b>{currentTimeStr}</b>     BEST  <color=#ffd76a><b>{bestTimeStr}</b></color>\n" +
             $"POS  <color=#53e6ff><b>{posStr}</b></color>     GATE  <b>{Mathf.Min(nextCheckpointIndex + 1, checkpointCount)}/{checkpointCount}</b>     DIST  <color=#62e6a5><b>{distKm:0.00} KM</b></color>";
@@ -1372,7 +1372,7 @@ public class RaceProgressTracker : MonoBehaviour
 
         // Header
         CreateMapRect(pauseMenuPanelRect, "PauseHeaderBG", new Vector2(0f, 222f), new Vector2(824f, 56f), new Color(0.01f, 0.38f, 0.20f, 0.98f));
-        CreateMapLabel(pauseMenuPanelRect, font, "★ ABUJA STREET RACE • GAME PAUSED ★", new Vector2(0f, 222f), new Vector2(800f, 50f), 22, Color.white, FontStyle.Bold);
+        CreateMapLabel(pauseMenuPanelRect, font, "★ CAPITAL RACING GAME • GAME PAUSED ★", new Vector2(0f, 222f), new Vector2(800f, 50f), 22, Color.white, FontStyle.Bold);
 
         // Options List
         GameObject txtObj = new GameObject("PauseOptionsText", typeof(RectTransform), typeof(Text));
