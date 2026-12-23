@@ -69,17 +69,31 @@ public class AsphaltArcadeManager : MonoBehaviour
     private bool wasSpinning360;
     private bool wasShockwave;
 
-    // Procedural Asphalt Audio Sources & Clips
-    private AudioSource engineAudioSource;
+    // Multi-Layer Studio Car Audio Sources & Clips
+    private AudioSource engineLowSource;
+    private AudioSource engineMidSource;
+    private AudioSource engineHighSource;
+    private AudioSource nitroLoopSource;
+    private AudioSource windLoopSource;
     private AudioSource tireScreechSource;
     private AudioSource sfxAudioSource;
-    private AudioClip engineLoopClip;
+    private AudioClip engineLowClip;
+    private AudioClip engineMidClip;
+    private AudioClip engineHighClip;
+    private AudioClip nitroLoopClip;
+    private AudioClip windLoopClip;
     private AudioClip tireScreechClip;
+    private AudioClip gearShiftPopClip;
+    private AudioClip wallImpactClip;
+    private AudioClip checkpointChimeClip;
     private AudioClip bottlePickupClip;
     private AudioClip shockwaveBoomClip;
     private AudioClip knockdownCrunchClip;
     private AudioClip rampLaunchClip;
     private AudioClip nearMissChimeClip;
+    private float smoothedRpm;
+    private int prevGear = 1;
+    private float shiftPopCooldown;
 
     void Awake()
     {
@@ -801,123 +815,159 @@ public class AsphaltArcadeManager : MonoBehaviour
 
     void SetupProceduralAudio()
     {
-        engineAudioSource = gameObject.AddComponent<AudioSource>();
-        engineAudioSource.loop = true;
-        engineAudioSource.spatialBlend = 0f;
-        engineAudioSource.volume = 0.24f;
-
-        tireScreechSource = gameObject.AddComponent<AudioSource>();
-        tireScreechSource.loop = true;
-        tireScreechSource.spatialBlend = 0f;
-        tireScreechSource.volume = 0f;
+        engineLowSource = CreateLoopSource(0.20f);
+        engineMidSource = CreateLoopSource(0.0f);
+        engineHighSource = CreateLoopSource(0.0f);
+        nitroLoopSource = CreateLoopSource(0.0f);
+        windLoopSource = CreateLoopSource(0.0f);
+        tireScreechSource = CreateLoopSource(0.0f);
 
         sfxAudioSource = gameObject.AddComponent<AudioSource>();
         sfxAudioSource.loop = false;
         sfxAudioSource.spatialBlend = 0f;
-        sfxAudioSource.volume = 0.75f;
+        sfxAudioSource.volume = 0.80f;
 
+        // Load pre-baked studio 44.1 kHz WAV clips from Resources/Audio/SFX
+        engineLowClip = Resources.Load<AudioClip>("Audio/SFX/engine_low");
+        engineMidClip = Resources.Load<AudioClip>("Audio/SFX/engine_mid");
+        engineHighClip = Resources.Load<AudioClip>("Audio/SFX/engine_high");
+        nitroLoopClip = Resources.Load<AudioClip>("Audio/SFX/nitro_loop");
+        windLoopClip = Resources.Load<AudioClip>("Audio/SFX/wind_rush");
+        tireScreechClip = Resources.Load<AudioClip>("Audio/SFX/tire_screech");
+        gearShiftPopClip = Resources.Load<AudioClip>("Audio/SFX/gear_shift_pop");
+        wallImpactClip = Resources.Load<AudioClip>("Audio/SFX/wall_impact");
+        checkpointChimeClip = Resources.Load<AudioClip>("Audio/SFX/checkpoint_chime");
+        bottlePickupClip = Resources.Load<AudioClip>("Audio/SFX/bottle_pickup");
+        shockwaveBoomClip = Resources.Load<AudioClip>("Audio/SFX/shockwave_boom");
+        knockdownCrunchClip = Resources.Load<AudioClip>("Audio/SFX/wall_impact");
+        rampLaunchClip = Resources.Load<AudioClip>("Audio/SFX/ramp_launch");
+        nearMissChimeClip = Resources.Load<AudioClip>("Audio/SFX/near_miss");
+
+        // Procedural fallback if any WAV resource is missing
         int sr = 22050;
-
-        // 1. V10 Supercar Engine Loop
-        int engSamples = sr;
-        engineLoopClip = AudioClip.Create("AsphaltV10Engine", engSamples, 1, sr, false);
-        float[] engData = new float[engSamples];
-        for (int i = 0; i < engSamples; i++)
+        if (engineLowClip == null)
         {
-            float t = (float)i / sr;
-            float f0 = 88f;
-            // Rich sawtooth-like multi-harmonic V10 note
-            float w =
-                Mathf.Sin(2f * Mathf.PI * f0 * t) * 0.45f +
-                Mathf.Sin(2f * Mathf.PI * f0 * 2f * t) * 0.30f +
-                Mathf.Sin(2f * Mathf.PI * f0 * 2.5f * t) * 0.18f +
-                Mathf.Sin(2f * Mathf.PI * f0 * 4f * t) * 0.12f;
-            engData[i] = Mathf.Clamp(w * 0.55f, -0.8f, 0.8f);
+            int engSamples = sr;
+            engineLowClip = AudioClip.Create("AsphaltV10EngineLow", engSamples, 1, sr, false);
+            float[] engData = new float[engSamples];
+            for (int i = 0; i < engSamples; i++)
+            {
+                float t = (float)i / sr;
+                float f0 = 88f;
+                float w =
+                    Mathf.Sin(2f * Mathf.PI * f0 * t) * 0.45f +
+                    Mathf.Sin(2f * Mathf.PI * f0 * 2f * t) * 0.30f +
+                    Mathf.Sin(2f * Mathf.PI * f0 * 2.5f * t) * 0.18f +
+                    Mathf.Sin(2f * Mathf.PI * f0 * 4f * t) * 0.12f;
+                engData[i] = Mathf.Clamp(w * 0.55f, -0.8f, 0.8f);
+            }
+            engineLowClip.SetData(engData, 0);
         }
-        engineLoopClip.SetData(engData, 0);
-        engineAudioSource.clip = engineLoopClip;
-        engineAudioSource.Play();
+        if (engineMidClip == null) engineMidClip = engineLowClip;
+        if (engineHighClip == null) engineHighClip = engineLowClip;
 
-        // 2. Tire Screech Loop
-        int tireSamples = sr;
-        tireScreechClip = AudioClip.Create("TireScreech", tireSamples, 1, sr, false);
-        float[] tireData = new float[tireSamples];
-        for (int i = 0; i < tireSamples; i++)
+        if (tireScreechClip == null)
         {
-            float t = (float)i / sr;
-            float squeal = Mathf.Sin(2f * Mathf.PI * (1480f + 120f * Mathf.Sin(t * 28f)) * t) * 0.35f;
-            float friction = Random.Range(-0.22f, 0.22f);
-            tireData[i] = (squeal + friction) * 0.45f;
+            int tireSamples = sr;
+            tireScreechClip = AudioClip.Create("TireScreech", tireSamples, 1, sr, false);
+            float[] tireData = new float[tireSamples];
+            for (int i = 0; i < tireSamples; i++)
+            {
+                float t = (float)i / sr;
+                float squeal = Mathf.Sin(2f * Mathf.PI * (1480f + 120f * Mathf.Sin(t * 28f)) * t) * 0.35f;
+                float friction = Random.Range(-0.22f, 0.22f);
+                tireData[i] = (squeal + friction) * 0.45f;
+            }
+            tireScreechClip.SetData(tireData, 0);
         }
-        tireScreechClip.SetData(tireData, 0);
-        tireScreechSource.clip = tireScreechClip;
-        tireScreechSource.Play();
 
-        // 3. Nitro Bottle Pickup Chime
-        int pickSamples = sr / 4;
-        bottlePickupClip = AudioClip.Create("BottlePickup", pickSamples, 1, sr, false);
-        float[] pickData = new float[pickSamples];
-        for (int i = 0; i < pickSamples; i++)
+        if (bottlePickupClip == null)
         {
-            float t = (float)i / sr;
-            float freq = i < pickSamples / 2 ? 880f : 1320f;
-            float env = 1f - ((float)i / pickSamples);
-            pickData[i] = Mathf.Sin(2f * Mathf.PI * freq * t) * env * 0.5f;
+            int pickSamples = sr / 4;
+            bottlePickupClip = AudioClip.Create("BottlePickup", pickSamples, 1, sr, false);
+            float[] pickData = new float[pickSamples];
+            for (int i = 0; i < pickSamples; i++)
+            {
+                float t = (float)i / sr;
+                float freq = i < pickSamples / 2 ? 880f : 1320f;
+                float env = 1f - ((float)i / pickSamples);
+                pickData[i] = Mathf.Sin(2f * Mathf.PI * freq * t) * env * 0.5f;
+            }
+            bottlePickupClip.SetData(pickData, 0);
         }
-        bottlePickupClip.SetData(pickData, 0);
 
-        // 4. Purple Shockwave Boom
-        int swSamples = sr / 2;
-        shockwaveBoomClip = AudioClip.Create("ShockwaveBoom", swSamples, 1, sr, false);
-        float[] swData = new float[swSamples];
-        for (int i = 0; i < swSamples; i++)
+        if (shockwaveBoomClip == null)
         {
-            float t = (float)i / sr;
-            float env = 1f - ((float)i / swSamples);
-            float sub = Mathf.Sin(2f * Mathf.PI * Mathf.Lerp(160f, 48f, (float)i / swSamples) * t) * 0.65f;
-            float whoosh = Random.Range(-0.35f, 0.35f) * env;
-            swData[i] = (sub + whoosh) * env;
+            int swSamples = sr / 2;
+            shockwaveBoomClip = AudioClip.Create("ShockwaveBoom", swSamples, 1, sr, false);
+            float[] swData = new float[swSamples];
+            for (int i = 0; i < swSamples; i++)
+            {
+                float t = (float)i / sr;
+                float env = 1f - ((float)i / swSamples);
+                float sub = Mathf.Sin(2f * Mathf.PI * Mathf.Lerp(160f, 48f, (float)i / swSamples) * t) * 0.65f;
+                swData[i] = sub * env;
+            }
+            shockwaveBoomClip.SetData(swData, 0);
         }
-        shockwaveBoomClip.SetData(swData, 0);
 
-        // 5. Knockdown Metallic Crunch
-        int kdSamples = sr / 2;
-        knockdownCrunchClip = AudioClip.Create("KnockdownCrunch", kdSamples, 1, sr, false);
-        float[] kdData = new float[kdSamples];
-        for (int i = 0; i < kdSamples; i++)
+        if (knockdownCrunchClip == null)
         {
-            float t = (float)i / sr;
-            float env = Mathf.Pow(1f - ((float)i / kdSamples), 1.4f);
-            float impact = Mathf.Sin(2f * Mathf.PI * 95f * t) * 0.5f + Random.Range(-0.55f, 0.55f);
-            kdData[i] = impact * env * 0.8f;
+            knockdownCrunchClip = shockwaveBoomClip;
         }
-        knockdownCrunchClip.SetData(kdData, 0);
+        if (wallImpactClip == null)
+        {
+            wallImpactClip = knockdownCrunchClip;
+        }
+        if (checkpointChimeClip == null)
+        {
+            checkpointChimeClip = bottlePickupClip;
+        }
+        if (rampLaunchClip == null)
+        {
+            rampLaunchClip = bottlePickupClip;
+        }
+        if (nearMissChimeClip == null)
+        {
+            nearMissChimeClip = bottlePickupClip;
+        }
 
-        // 6. Ramp Launch Whoosh
-        int rlSamples = sr / 3;
-        rampLaunchClip = AudioClip.Create("RampLaunch", rlSamples, 1, sr, false);
-        float[] rlData = new float[rlSamples];
-        for (int i = 0; i < rlSamples; i++)
-        {
-            float t = (float)i / sr;
-            float progress = (float)i / rlSamples;
-            float freq = Mathf.Lerp(320f, 960f, progress);
-            rlData[i] = Mathf.Sin(2f * Mathf.PI * freq * t) * (1f - progress) * 0.5f;
-        }
-        rampLaunchClip.SetData(rlData, 0);
+        StartLoopSource(engineLowSource, engineLowClip);
+        StartLoopSource(engineMidSource, engineMidClip);
+        StartLoopSource(engineHighSource, engineHighClip);
+        StartLoopSource(nitroLoopSource, nitroLoopClip);
+        StartLoopSource(windLoopSource, windLoopClip);
+        StartLoopSource(tireScreechSource, tireScreechClip);
+    }
 
-        // 7. Near Miss Chime
-        int nmSamples = sr / 5;
-        nearMissChimeClip = AudioClip.Create("NearMiss", nmSamples, 1, sr, false);
-        float[] nmData = new float[nmSamples];
-        for (int i = 0; i < nmSamples; i++)
+    AudioSource CreateLoopSource(float initialVolume)
+    {
+        AudioSource src = gameObject.AddComponent<AudioSource>();
+        src.loop = true;
+        src.playOnAwake = false;
+        src.spatialBlend = 0f;
+        src.volume = initialVolume;
+        return src;
+    }
+
+    void StartLoopSource(AudioSource src, AudioClip clip)
+    {
+        if (src != null && clip != null)
         {
-            float t = (float)i / sr;
-            float progress = (float)i / nmSamples;
-            float freq = Mathf.Lerp(1040f, 1560f, progress);
-            nmData[i] = Mathf.Sin(2f * Mathf.PI * freq * t) * (1f - progress) * 0.45f;
+            src.clip = clip;
+            src.Play();
         }
-        nearMissChimeClip.SetData(nmData, 0);
+    }
+
+    public void PlayWallImpactSfx(float impactSpeed)
+    {
+        float vol = Mathf.Clamp(impactSpeed / 36f, 0.25f, 0.95f);
+        PlaySfx(wallImpactClip != null ? wallImpactClip : knockdownCrunchClip, vol);
+    }
+
+    public void PlayCheckpointSfx()
+    {
+        PlaySfx(checkpointChimeClip, 0.70f);
     }
 
     void UpdateProceduralAudio()
@@ -925,32 +975,96 @@ public class AsphaltArcadeManager : MonoBehaviour
         if (player == null)
             return;
 
-        float speedKmh = player.SpeedKmh;
+        if (shiftPopCooldown > 0f)
+            shiftPopCooldown -= Time.deltaTime;
 
-        // Calculate 6-Speed Supercar Gear & RPM pitch
-        if (speedKmh < 35f) CurrentGear = 1;
-        else if (speedKmh < 75f) CurrentGear = 2;
-        else if (speedKmh < 115f) CurrentGear = 3;
-        else if (speedKmh < 155f) CurrentGear = 4;
-        else if (speedKmh < 200f) CurrentGear = 5;
+        float speedKmh = player.SpeedKmh;
+        bool reversing = player.ForwardSpeed < -1.0f;
+
+        // Calculate 6-Speed Supercar Gear & RPM
+        if (reversing || speedKmh < 36f) CurrentGear = 1;
+        else if (speedKmh < 76f) CurrentGear = 2;
+        else if (speedKmh < 118f) CurrentGear = 3;
+        else if (speedKmh < 160f) CurrentGear = 4;
+        else if (speedKmh < 204f) CurrentGear = 5;
         else CurrentGear = 6;
 
-        float gearSpan = 40f;
-        float gearFloor = (CurrentGear - 1) * 35f;
-        float gearRpm01 = Mathf.Clamp01((speedKmh - gearFloor) / gearSpan);
-
-        if (engineAudioSource != null)
+        // Fire dual-clutch upshift exhaust pop/crackle when shifting up under speed
+        if (!reversing && CurrentGear > prevGear && speedKmh > 32f && shiftPopCooldown <= 0f)
         {
-            float targetPitch = 0.78f + (CurrentGear * 0.14f) + (gearRpm01 * 0.52f) + (player.IsShockwaveActive ? 0.35f : (player.IsNitroActive ? 0.18f : 0f));
-            engineAudioSource.pitch = Mathf.Lerp(engineAudioSource.pitch, targetPitch, Time.deltaTime * 12f);
-            engineAudioSource.volume = Mathf.Lerp(0.16f, 0.34f, Mathf.Clamp01(speedKmh / 200f));
+            shiftPopCooldown = 0.28f;
+            PlaySfx(gearShiftPopClip, player.IsNitroActive ? 0.62f : 0.44f);
+        }
+        prevGear = CurrentGear;
+
+        float gearFloor = (CurrentGear - 1) * 36f;
+        float gearSpan = 42f;
+        float targetRpm01 = reversing
+            ? Mathf.Clamp01(speedKmh / 48f) * 0.62f
+            : Mathf.Clamp01((speedKmh - gearFloor) / gearSpan);
+        if (player.IsNitroActive)
+            targetRpm01 = Mathf.Clamp01(targetRpm01 + 0.16f);
+        if (player.IsShockwaveActive)
+            targetRpm01 = Mathf.Clamp01(targetRpm01 + 0.22f);
+
+        smoothedRpm = Mathf.Lerp(smoothedRpm, targetRpm01, Time.deltaTime * 10f);
+
+        // Gentle duck while radio voice is speaking so human voices stay crystal clear
+        bool radioSpeaking = VoiceCommsManager.Instance != null && VoiceCommsManager.Instance.IsRadioSpeaking;
+        float duck = radioSpeaking ? 0.78f : 1.0f;
+
+        // Overall engine intensity rises smoothly from idle purr to full-throttle scream
+        float overallGain = Mathf.Lerp(0.18f, 0.42f, Mathf.Clamp01(speedKmh / 210f)) * duck;
+        if (reversing)
+            overallGain = Mathf.Lerp(0.20f, 0.30f, Mathf.Clamp01(speedKmh / 50f)) * duck;
+
+        // Equal-power crossfade across Low (idle-0.5), Mid (0.15-0.9), High (0.55-1.0)
+        float lowW = Mathf.Cos(Mathf.Clamp01(smoothedRpm / 0.62f) * Mathf.PI * 0.5f);
+        float midW = Mathf.Sin(Mathf.Clamp01((smoothedRpm - 0.08f) / 0.84f) * Mathf.PI);
+        float highW = Mathf.Sin(Mathf.Clamp01((smoothedRpm - 0.42f) / 0.58f) * Mathf.PI * 0.5f);
+        float norm = Mathf.Max(0.01f, Mathf.Sqrt(lowW * lowW + midW * midW + highW * highW));
+
+        float nitroPitchBoost = player.IsShockwaveActive ? 0.20f : (player.IsNitroActive ? 0.10f : 0f);
+        float gearPitchBias = reversing ? 0.0f : (CurrentGear - 1) * 0.045f;
+
+        if (engineLowSource != null)
+        {
+            engineLowSource.volume = Mathf.Lerp(engineLowSource.volume, overallGain * (lowW / norm), Time.deltaTime * 14f);
+            engineLowSource.pitch = Mathf.Lerp(engineLowSource.pitch, 0.88f + smoothedRpm * 0.62f + gearPitchBias * 0.5f + nitroPitchBoost * 0.6f, Time.deltaTime * 12f);
+        }
+        if (engineMidSource != null)
+        {
+            engineMidSource.volume = Mathf.Lerp(engineMidSource.volume, overallGain * (midW / norm) * 1.05f, Time.deltaTime * 14f);
+            engineMidSource.pitch = Mathf.Lerp(engineMidSource.pitch, 0.78f + smoothedRpm * 0.72f + gearPitchBias + nitroPitchBoost * 0.8f, Time.deltaTime * 12f);
+        }
+        if (engineHighSource != null)
+        {
+            engineHighSource.volume = Mathf.Lerp(engineHighSource.volume, overallGain * (highW / norm) * 0.92f, Time.deltaTime * 14f);
+            engineHighSource.pitch = Mathf.Lerp(engineHighSource.pitch, 0.80f + smoothedRpm * 0.65f + gearPitchBias + nitroPitchBoost, Time.deltaTime * 12f);
         }
 
+        // Jet afterburner loop during Nitro / Shockwave
+        if (nitroLoopSource != null)
+        {
+            float targetNitroVol = player.IsShockwaveActive ? 0.44f : (player.IsNitroActive ? 0.28f : 0f);
+            nitroLoopSource.volume = Mathf.Lerp(nitroLoopSource.volume, targetNitroVol * duck, Time.deltaTime * 12f);
+            nitroLoopSource.pitch = Mathf.Lerp(nitroLoopSource.pitch, player.IsShockwaveActive ? 1.24f : 1.0f, Time.deltaTime * 8f);
+        }
+
+        // Aerodynamic wind rush above 90 km/h
+        if (windLoopSource != null)
+        {
+            float wind01 = Mathf.Clamp01((speedKmh - 90f) / 145f);
+            windLoopSource.volume = Mathf.Lerp(windLoopSource.volume, wind01 * 0.26f * duck, Time.deltaTime * 8f);
+            windLoopSource.pitch = Mathf.Lerp(windLoopSource.pitch, 0.85f + wind01 * 0.55f, Time.deltaTime * 8f);
+        }
+
+        // Realistic multi-band tire screech during drift / 360 spin
         if (tireScreechSource != null)
         {
             bool screeching = (player.IsDrifting || player.IsSpinning360) && speedKmh > 25f;
-            tireScreechSource.volume = Mathf.Lerp(tireScreechSource.volume, screeching ? 0.28f : 0f, Time.deltaTime * 14f);
-            tireScreechSource.pitch = player.IsSpinning360 ? 1.18f : 0.96f;
+            tireScreechSource.volume = Mathf.Lerp(tireScreechSource.volume, screeching ? 0.28f * duck : 0f, Time.deltaTime * 14f);
+            tireScreechSource.pitch = Mathf.Lerp(tireScreechSource.pitch, player.IsSpinning360 ? 1.15f : 0.94f + Mathf.Clamp01(speedKmh / 180f) * 0.14f, Time.deltaTime * 10f);
         }
     }
 

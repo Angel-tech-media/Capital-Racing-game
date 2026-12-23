@@ -192,6 +192,7 @@ public class PlayerCarController : MonoBehaviour
         rb.angularVelocity = Vector3.zero;
 
         SetupCarColliderPhysics();
+        lastStuckCheckPos = transform.position;
         AbujaAtmosphereManager.EnsureInstance();
         ApplyTimeOfDay(currentTimeOfDayIndex, false);
         DisableChildWheelColliders();
@@ -577,6 +578,14 @@ public class PlayerCarController : MonoBehaviour
 
 
     private float wallImpactCooldown = 0f;
+    private Vector3 pendingWallNormalSum;
+    private int pendingWallCount;
+    private Vector3 activeWallNormal;
+    private bool isTouchingWall;
+    private float stuckReverseTimer;
+    private float stuckForwardTimer;
+    private Vector3 lastStuckCheckPos;
+    private float stuckHintCooldown;
 
     void OnCollisionEnter(Collision collision)
     {
@@ -597,6 +606,17 @@ public class PlayerCarController : MonoBehaviour
             if (contact.normal.y > 0.60f)
                 continue;
 
+            Vector3 flatNormal = new Vector3(contact.normal.x, 0f, contact.normal.z);
+            if (flatNormal.sqrMagnitude > 0.0001f)
+            {
+                pendingWallNormalSum += flatNormal.normalized;
+                pendingWallCount++;
+            }
+
+            // Never interrupt or cancel active braking / reversing away from a wall!
+            if (targetThrottle < -0.1f)
+                continue;
+
             // Contact with vertical wall, building, pylon, or barrier!
             float impactAlignment = Vector3.Dot(transform.forward, -contact.normal);
             if (impactAlignment > 0.25f)
@@ -604,7 +624,7 @@ public class PlayerCarController : MonoBehaviour
                 float speed = ForwardSpeed;
                 if (speed > 2.5f)
                 {
-                    if (isEnter && speed > 8.0f && wallImpactCooldown <= 0f)
+                    if (isEnter && speed > 7.0f && wallImpactCooldown <= 0f)
                     {
                         wallImpactCooldown = 0.35f;
                         CameraFollow cf = Camera.main != null ? Camera.main.GetComponent<CameraFollow>() : null;
@@ -615,6 +635,7 @@ public class PlayerCarController : MonoBehaviour
                         }
                         if (AsphaltArcadeManager.Instance != null)
                         {
+                            AsphaltArcadeManager.Instance.PlayWallImpactSfx(speed);
                             AsphaltArcadeManager.Instance.SpawnKnockdownSparks(contact.point + Vector3.up * 0.3f);
                         }
                     }
@@ -626,7 +647,7 @@ public class PlayerCarController : MonoBehaviour
                 }
                 else if (targetThrottle > 0f)
                 {
-                    // If car is pressing against a building wall at standstill, cancel forward velocity
+                    // If car is pressing forward against a wall at standstill, cancel only positive forward velocity
                     Vector3 vel = rb.linearVelocity;
                     float fwd = Vector3.Dot(vel, transform.forward);
                     if (fwd > 0f)
@@ -705,6 +726,31 @@ public class PlayerCarController : MonoBehaviour
         rb.constraints = RigidbodyConstraints.FreezeRotation;
         rb.angularVelocity = Vector3.zero;
 
+        // Snapshot wall contacts accumulated since last physics step
+        if (pendingWallCount > 0)
+        {
+            isTouchingWall = true;
+            activeWallNormal = (pendingWallNormalSum.sqrMagnitude > 0.0001f)
+                ? pendingWallNormalSum.normalized
+                : -transform.forward;
+            pendingWallNormalSum = Vector3.zero;
+            pendingWallCount = 0;
+        }
+        else
+        {
+            isTouchingWall = false;
+            activeWallNormal = Vector3.zero;
+        }
+
+        if (stuckHintCooldown > 0f)
+            stuckHintCooldown -= Time.fixedDeltaTime;
+
+        // Cancel Shockwave immediately if player hits Brake/Reverse [S] / [DownArrow]
+        if (targetThrottle < -0.1f)
+        {
+            isShockwaveActive = false;
+        }
+
         Vector3 currentForward = Quaternion.Euler(0f, currentYaw, 0f) * Vector3.forward;
         float forwardSpeed = Vector3.Dot(rb.linearVelocity, currentForward);
         float activeNitroCap = IsShockwaveActive ? (nitroMaxSpeed + 14f) : nitroMaxSpeed;
@@ -713,16 +759,24 @@ public class PlayerCarController : MonoBehaviour
         // 1. Update Drift State
         UpdateDriftState(forwardSpeed);
 
-        // 2. Update Heading (currentYaw) ONLY when the player is actively steering
-        if (Mathf.Abs(forwardSpeed) > 0.4f && Mathf.Abs(smoothedSteering) > 0.001f)
+        // 3. Direct Arcade Velocity Control (resolve effectiveThrottle before steering so standstill escape works)
+        float nextForwardSpeed = forwardSpeed;
+        float effectiveThrottle = IsShockwaveActive ? 1f : targetThrottle;
+
+        // 2. Update Heading (currentYaw) when moving OR actively trying to steer out of a wall/reverse
+        bool canSteerMoving = Mathf.Abs(forwardSpeed) > 0.15f;
+        bool canSteerEscaping = Mathf.Abs(effectiveThrottle) > 0.1f && Mathf.Abs(smoothedSteering) > 0.001f;
+        if ((canSteerMoving || canSteerEscaping) && Mathf.Abs(smoothedSteering) > 0.001f)
         {
-            float direction = forwardSpeed >= 0f ? 1f : -1f;
+            float direction = canSteerMoving
+                ? (forwardSpeed >= 0f ? 1f : -1f)
+                : (effectiveThrottle >= 0f ? 1f : -1f);
             float speedRatio = Mathf.Clamp01(Mathf.Abs(forwardSpeed) / maxSpeed);
 
             float curvedSteer = Mathf.Sign(smoothedSteering) * Mathf.Pow(Mathf.Abs(smoothedSteering), 1.35f);
             float steerMultiplier = isDrifting
                 ? driftSteeringMultiplier
-                : Mathf.Lerp(1f, highSpeedSteeringMultiplier, speedRatio);
+                : (canSteerMoving ? Mathf.Lerp(1f, highSpeedSteeringMultiplier, speedRatio) : 0.70f);
 
             float turn = curvedSteer * steeringSpeed * steerMultiplier * Time.fixedDeltaTime;
             currentYaw += turn * direction;
@@ -731,12 +785,6 @@ public class PlayerCarController : MonoBehaviour
         // Explicitly lock pitch (0) and roll (0) every single physics step
         Quaternion lockedRotation = Quaternion.Euler(0f, currentYaw, 0f);
         rb.MoveRotation(lockedRotation);
-
-        // 3. Direct Arcade Velocity Control
-        float nextForwardSpeed = forwardSpeed;
-
-        // In Purple Shockwave mode, car accelerates automatically even if W is briefly released
-        float effectiveThrottle = IsShockwaveActive ? 1f : targetThrottle;
 
         if (effectiveThrottle > 0f)
         {
@@ -767,19 +815,20 @@ public class PlayerCarController : MonoBehaviour
                 nextForwardSpeed = Mathf.MoveTowards(nextForwardSpeed, currentMaxSpeed, accel * Time.fixedDeltaTime);
             }
         }
-        else if (effectiveThrottle < 0f)
+        else if (effectiveThrottle < -0.1f)
         {
-            if (nextForwardSpeed > 0.8f)
+            if ((isTouchingWall && nextForwardSpeed < 3.5f) || nextForwardSpeed <= 1.2f)
             {
-                nextForwardSpeed = Mathf.MoveTowards(nextForwardSpeed, 0f, brakingStrength * Time.fixedDeltaTime);
+                // Instant reliable reverse engagement when stuck or nearly stopped
+                nextForwardSpeed = Mathf.MoveTowards(
+                    Mathf.Min(nextForwardSpeed, -2.5f),
+                    -maxReverseSpeed,
+                    reverseAcceleration * 1.25f * Time.fixedDeltaTime
+                );
             }
             else
             {
-                nextForwardSpeed = Mathf.MoveTowards(
-                    Mathf.Min(nextForwardSpeed, -1.5f),
-                    -maxReverseSpeed,
-                    reverseAcceleration * Time.fixedDeltaTime
-                );
+                nextForwardSpeed = Mathf.MoveTowards(nextForwardSpeed, 0f, brakingStrength * Time.fixedDeltaTime);
             }
         }
         else
@@ -788,13 +837,13 @@ public class PlayerCarController : MonoBehaviour
             RechargeNitro(nitroRechargeRate);
         }
 
-        // 4. Drifting & Handbrake Drag
+        // 4. Drifting & Handbrake Drag (do NOT fight active reverse against a wall)
         if (isDrifting)
         {
             nextForwardSpeed = Mathf.MoveTowards(nextForwardSpeed, 0f, driftDrag * Time.fixedDeltaTime);
             RechargeNitro(driftNitroRechargeRate);
         }
-        else if (handbrake && Mathf.Abs(nextForwardSpeed) < minDriftSpeed && !isSpinning360)
+        else if (handbrake && effectiveThrottle >= -0.1f && Mathf.Abs(nextForwardSpeed) < minDriftSpeed && !isSpinning360)
         {
             nextForwardSpeed = Mathf.MoveTowards(nextForwardSpeed, 0f, brakingStrength * 0.75f * Time.fixedDeltaTime);
         }
@@ -868,7 +917,74 @@ public class PlayerCarController : MonoBehaviour
             }
         }
 
-        rb.linearVelocity = lockedRotation * localVelocity;
+        Vector3 finalVel = lockedRotation * localVelocity;
+        // Outward wall slide separation when reversing while touching a wall so corners never snag
+        if (effectiveThrottle < -0.1f && isTouchingWall)
+        {
+            finalVel += activeWallNormal * 3.8f;
+        }
+        rb.linearVelocity = finalVel;
+
+        // Active stuck-recovery watchdog
+        Vector3 curPosFlat = new Vector3(rb.position.x, 0f, rb.position.z);
+        Vector3 prevPosFlat = new Vector3(lastStuckCheckPos.x, 0f, lastStuckCheckPos.z);
+        float movedFlat = Vector3.Distance(curPosFlat, prevPosFlat);
+
+        if (effectiveThrottle < -0.1f)
+        {
+            stuckForwardTimer = 0f;
+            if (movedFlat < 0.35f)
+            {
+                stuckReverseTimer += Time.fixedDeltaTime;
+                if (stuckReverseTimer >= 0.50f)
+                {
+                    Vector3 escapeDir = isTouchingWall
+                        ? (activeWallNormal * 0.85f - currentForward * 0.75f).normalized
+                        : -currentForward;
+                    if (escapeDir.sqrMagnitude < 0.01f) escapeDir = -currentForward;
+                    rb.position += escapeDir * 1.35f + Vector3.up * 0.22f;
+                    rb.linearVelocity = escapeDir * 8.5f;
+                    stuckReverseTimer = 0f;
+                    lastStuckCheckPos = rb.position;
+                }
+            }
+            else
+            {
+                stuckReverseTimer = 0f;
+                lastStuckCheckPos = rb.position;
+            }
+        }
+        else if (effectiveThrottle > 0.1f && isTouchingWall)
+        {
+            stuckReverseTimer = 0f;
+            if (movedFlat < 0.30f)
+            {
+                stuckForwardTimer += Time.fixedDeltaTime;
+                if (stuckForwardTimer >= 1.6f && stuckHintCooldown <= 0f)
+                {
+                    stuckHintCooldown = 6.0f;
+                    if (AsphaltArcadeManager.Instance != null)
+                    {
+                        AsphaltArcadeManager.Instance.ShowArcadePopup(
+                            "<color=#ffd54f>STUCK!</color> <color=#ffffff>HOLD <b>[S]</b> TO REVERSE OR PRESS <b>[R]</b> TO RESET TO ROAD</color>",
+                            2.8f
+                        );
+                    }
+                }
+            }
+            else
+            {
+                stuckForwardTimer = 0f;
+                lastStuckCheckPos = rb.position;
+            }
+        }
+        else
+        {
+            stuckReverseTimer = 0f;
+            stuckForwardTimer = 0f;
+            if (movedFlat >= 0.35f)
+                lastStuckCheckPos = rb.position;
+        }
     }
 
     void UpdateDriftState(float forwardSpeed)
@@ -996,13 +1112,13 @@ public class PlayerCarController : MonoBehaviour
 
         if (ownCollider != null)
         {
-            // Authentic Asphalt Supercar Tire Physics: High grip, realistic traction and wall friction
+            // Zero-friction contact material prevents PhysX from gluing the car to barriers, buildings, or curbs
             PhysicsMaterial carAsphaltMat = new PhysicsMaterial("CarAsphaltMaterial")
             {
-                dynamicFriction = 0.85f,
-                staticFriction = 0.95f,
-                bounciness = 0.05f,
-                frictionCombine = PhysicsMaterialCombine.Average,
+                dynamicFriction = 0f,
+                staticFriction = 0f,
+                bounciness = 0f,
+                frictionCombine = PhysicsMaterialCombine.Minimum,
                 bounceCombine = PhysicsMaterialCombine.Minimum
             };
             ownCollider.material = carAsphaltMat;
@@ -1035,7 +1151,12 @@ public class PlayerCarController : MonoBehaviour
             if (h.normal.y < 0.55f)
                 continue;
             string hitName = h.collider.name;
-            if (hitName.Contains("Rail") || hitName.StartsWith("RivalCar") || hitName.StartsWith("CityBoundary"))
+            if (hitName.Contains("Rail") || hitName.StartsWith("RivalCar") || hitName.StartsWith("CityBoundary") ||
+                hitName.Contains("Median") || hitName.Contains("Barrier") || hitName.Contains("Curb") ||
+                hitName.Contains("Pillar") || hitName.Contains("Traffic") || hitName.Contains("Building") ||
+                hitName.Contains("Sign") || hitName.Contains("Lamp") || hitName.Contains("Tree") ||
+                hitName.Contains("Guard") || hitName.Contains("Billboard") || hitName.Contains("Arch") ||
+                hitName.Contains("Tower") || hitName.Contains("Prop"))
                 continue;
 
             if (h.distance < closestDist)

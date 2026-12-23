@@ -748,6 +748,7 @@ public class RaceProgressTracker : MonoBehaviour
                 : $"SECTOR {checkpoint.checkpointIndex + 1}";
 
             lastCheckpointMessage = $"<color=#00e5ff>CHECKPOINT {nextCheckpointIndex}/{checkpointCount}</color>\n<size=22><color=#ffd700>{distName}</color></size>\n<size=24>SPLIT: {FormatTime(elapsedTime)}</size>";
+            AsphaltArcadeManager.Instance?.PlayCheckpointSfx();
 
             if (voiceComms != null)
             {
@@ -788,13 +789,13 @@ public class RaceProgressTracker : MonoBehaviour
                             voiceComms.TriggerCallout("OVERWATCH", "[HQ] ABUJA CONTROL", "Roaring past Trademore Estate and Voice of Nigeria broadcast tower!", new Color(0.2f, 0.9f, 1f), 3.5f);
                             break;
                         case 5:
-                            voiceComms.TriggerCallout("RIVAL_1", "[ABJ] EAGLE-1", "Centenary City & Sauka corridor! Bill Clinton Drive interchange ahead!", new Color(0.2f, 1f, 0.55f), 3.5f);
+                            voiceComms.TriggerCallout("RIVAL_1", "[ABJ] EAGLE-1", "Centenary City & Sauka corridor! Bill Clinton Drive interchange ahead!", new Color(0.2f, 1f, 0.55f), 3.5f, "radio_checkpoint");
                             break;
                         case 6:
-                            voiceComms.TriggerCallout("OVERWATCH", "[HQ] ABUJA CONTROL", "Bill Clinton Drive Airport Roundabout U-turn cleared! Heading back to City Gate!", new Color(1f, 0.85f, 0.2f), 4.0f);
+                            voiceComms.TriggerCallout("OVERWATCH", "[HQ] ABUJA CONTROL", "Bill Clinton Drive Interchange cleared! Turning up toward the Airport Terminal!", new Color(1f, 0.85f, 0.2f), 3.8f, "radio_checkpoint");
                             break;
                         case 7:
-                            voiceComms.TriggerCallout("RIVAL_2", "[ASO] APEX-ACTUAL", "Inbound through Sauka and Aviation Village! Eyes on the distant runway!", new Color(1f, 0.82f, 0.2f), 3.5f);
+                            voiceComms.TriggerCallout("OVERWATCH", "[HQ] ABUJA CONTROL", "Airport Terminal roundabout cleared! Full throttle back to City Gate!", new Color(1f, 0.85f, 0.2f), 4.0f, "radio_airport_uturn");
                             break;
                         case 8:
                             voiceComms.TriggerCallout("OVERWATCH", "[HQ] ABUJA CONTROL", "Lugbe FHA inbound cleared! Final 15 km expressway blast back to Abuja!", new Color(0.2f, 0.9f, 1f), 3.5f);

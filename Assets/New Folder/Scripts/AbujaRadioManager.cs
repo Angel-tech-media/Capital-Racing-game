@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -24,6 +25,15 @@ public class AbujaRadioManager : MonoBehaviour
     private float duckVolumeMultiplier = 1.0f;
     private uint audioNoiseState = 0xA341316Cu;
 
+    // Stateful 1-pole filter memory for warm, musical stereo output (no raw harsh waves)
+    private float lpLeft = 0f;
+    private float lpRight = 0f;
+    private float lpBass = 0f;
+    private float hpHatPrevL = 0f;
+    private float hpHatOutL = 0f;
+    private float hpHatPrevR = 0f;
+    private float hpHatOutR = 0f;
+
     // Station Metadata
     private static readonly string[] StationNames = new string[]
     {
@@ -31,15 +41,15 @@ public class AbujaRadioManager : MonoBehaviour
         "⚡ 101.1 ASPHALT ELECTRO PULSE • EDM DRIVE",
         "🔥 104.5 CAPITAL HIP-HOP • 808 TRAP & FLOW",
         "🌆 92.3 ASO ROCK CHILLWAVE • SUNSET LO-FI",
-        "🔇 RADIO MUTED (PRESS Q / E TO CHANGE)"
+        "🔇 RADIO MUTED (PRESS Q TO CHANGE)"
     };
 
     private static readonly string[] StationTrackTitles = new string[]
     {
         "Abuja Drive • Afro-Pop Groove",
-        "Overdrive X - 'Flyover Shockwave' (Electro Club Mix)",
+        "Overdrive X - 'Flyover Shockwave' (Electro Mix)",
         "Aso Cartel - 'Capital City Drift' (Trap Anthem)",
-        "Millennium Horizon - 'Zuma Rock Sunset' (Lo-Fi Chill)",
+        "Millennium Horizon - 'Zuma Rock Sunset' (Lo-Fi)",
         "Static / Receiver Standby"
     };
 
@@ -64,7 +74,7 @@ public class AbujaRadioManager : MonoBehaviour
 
         audioSource.playOnAwake = true;
         audioSource.loop = true;
-        audioSource.spatialBlend = 0.0f; // 2D Stereo Cockpit audio
+        audioSource.spatialBlend = 0.0f;
         sampleRate = AudioSettings.outputSampleRate > 0 ? AudioSettings.outputSampleRate : 44100;
 
         if (!audioSource.isPlaying)
@@ -73,7 +83,6 @@ public class AbujaRadioManager : MonoBehaviour
 
     void Update()
     {
-        // Hotkeys [Q] Previous Station, [E] Next Station (when not in 360 spin trigger) or [Keypad / Alpha 0..4]
         if (!AbujaRaceChatManager.IsTypingChat && Input.GetKeyDown(KeyCode.Q))
         {
             CycleStation(-1);
@@ -82,11 +91,11 @@ public class AbujaRadioManager : MonoBehaviour
         if (stationBannerTimer > 0f)
             stationBannerTimer -= Time.unscaledDeltaTime;
 
-        // Smooth volume ducking during radio voice comms
         bool voiceActive = VoiceCommsManager.Instance != null &&
-            (!string.IsNullOrEmpty(VoiceCommsManager.Instance.ActiveRadioLine) || VoiceCommsManager.Instance.IsPlayerTalking);
-        float targetDuck = voiceActive ? 0.22f : 1.0f;
-        duckVolumeMultiplier = Mathf.MoveTowards(duckVolumeMultiplier, targetDuck, Time.unscaledDeltaTime * 4.0f);
+            (VoiceCommsManager.Instance.IsRadioSpeaking || VoiceCommsManager.Instance.IsPlayerTalking);
+        isDucked = voiceActive;
+        float targetDuck = voiceActive ? 0.18f : 1.0f;
+        duckVolumeMultiplier = Mathf.MoveTowards(duckVolumeMultiplier, targetDuck, Time.unscaledDeltaTime * 5.0f);
 
         UpdateRadioHUD();
     }
@@ -133,7 +142,6 @@ public class AbujaRadioManager : MonoBehaviour
         radioHudRect.anchoredPosition = new Vector2(24f, -145f);
         radioHudRect.sizeDelta = new Vector2(360f, 54f);
 
-        // Station Title
         GameObject titleObj = new GameObject("RadioStationTitle", typeof(RectTransform), typeof(Text));
         titleObj.transform.SetParent(radioHudRect, false);
         radioTitleText = titleObj.GetComponent<Text>();
@@ -150,7 +158,6 @@ public class AbujaRadioManager : MonoBehaviour
         titleRt.anchoredPosition = new Vector2(10f, -2f);
         titleRt.sizeDelta = new Vector2(-20f, 24f);
 
-        // Track Name
         GameObject trackObj = new GameObject("RadioTrackTitle", typeof(RectTransform), typeof(Text));
         trackObj.transform.SetParent(radioHudRect, false);
         radioTrackText = trackObj.GetComponent<Text>();
@@ -174,134 +181,177 @@ public class AbujaRadioManager : MonoBehaviour
         if (radioHudRect == null)
             return;
 
-        // Auto-show when banner is active or user holds Tab / Radio key
         bool shouldShow = stationBannerTimer > 0f || Input.GetKey(KeyCode.Tab) || Input.GetKey(KeyCode.Q);
         if (radioHudRect.gameObject.activeSelf != shouldShow)
             radioHudRect.gameObject.SetActive(shouldShow);
     }
 
-    // Real-Time Procedural Audio Synthesizer
+    // Real-Time Filtered Stereo Procedural FM Synthesizer
     void OnAudioFilterRead(float[] data, int channels)
     {
         if (currentStation == RadioStation.RadioOff)
             return;
 
-        float effectiveVol = masterMusicVolume * duckVolumeMultiplier * 0.18f;
+        float effectiveVol = masterMusicVolume * duckVolumeMultiplier * 0.24f;
         if (effectiveVol <= 0.001f)
             return;
 
         double sampleDuration = 1.0 / sampleRate;
         int stationIdx = (int)currentStation;
+        float twoPi = 6.2831853f;
 
         for (int i = 0; i < data.Length; i += channels)
         {
             double t = audioTime;
             float leftSample = 0f;
             float rightSample = 0f;
+            float lpfAlpha = 0.28f;
 
-            if (stationIdx == 0) // Wazobia Afro-pop groove
+            if (stationIdx == 0) // 99.5 Wazobia Afrobeat (104 BPM warm groove)
             {
                 double bpm = 104.0;
                 double beatSec = 60.0 / bpm;
                 double barSec = beatSec * 4.0;
                 double posInBar = t % barSec;
-                double beatInBar = (posInBar / beatSec);
+                int barIndex = (int)(t / barSec) % 4;
+                double beatInBar = posInBar / beatSec;
                 double beatPhase = posInBar % beatSec;
-                int beatIndex = (int)beatInBar;
                 int eighthIndex = (int)(posInBar / (beatSec * 0.5));
                 double eighthPhase = posInBar % (beatSec * 0.5);
+
+                // Warm punchy log-drum kick on Afrobeat syncopation
                 float kick = 0f;
-                if (beatInBar < 0.18 || (beatInBar >= 2.5 && beatInBar < 2.68) || (beatInBar >= 3.5 && beatInBar < 3.66))
-                    kick = Mathf.Sin((float)(beatPhase * 150.0 * Mathf.PI * Mathf.Exp(-(float)beatPhase * 24f))) * 0.8f;
+                if (beatInBar < 0.22 || (beatInBar >= 2.5 && beatInBar < 2.72) || (beatInBar >= 3.5 && beatInBar < 3.72))
+                {
+                    float kp = (float)(beatInBar < 0.22 ? beatPhase : (beatInBar < 3.0 ? posInBar - 2.5 * beatSec : posInBar - 3.5 * beatSec));
+                    float kFreq = 52f + 115f * (float)Math.Exp(-kp * 28f);
+                    kick = (float)Math.Sin(twoPi * kFreq * kp) * (float)Math.Exp(-kp * 11f) * 0.72f;
+                }
 
-                float bassFreq = beatIndex == 2 ? 73.42f : beatIndex == 3 ? 87.31f : 65.41f;
-                float bass = (Mathf.Sin((float)(2.0 * Mathf.PI * bassFreq * t)) * 0.42f +
-                    Mathf.Sin((float)(4.0 * Mathf.PI * bassFreq * t)) * 0.12f) * 0.78f;
+                // Round warm bass progression (C2 -> G1 -> A1 -> F1)
+                float[] bassRoots = { 65.41f, 49.00f, 55.00f, 43.65f };
+                float bf = bassRoots[barIndex];
+                float rawBass = (float)(Math.Sin(twoPi * bf * t) * 0.75 + Math.Sin(twoPi * bf * 2.0 * t) * 0.25);
+                lpBass += 0.085f * (rawBass - lpBass);
+                float bassEnv = 0.55f + 0.45f * (float)Math.Exp(-beatPhase * 4.5);
+                float bass = lpBass * bassEnv * 0.58f;
 
-                double backbeatPhase = Mathf.Min(Mathf.Abs((float)beatInBar - 1f), Mathf.Abs((float)beatInBar - 3f)) * beatSec;
-                float clap = NextAudioNoiseSample() * Mathf.Exp(-(float)backbeatPhase * 30f) * 0.16f;
-                float shaker = NextAudioNoiseSample() * Mathf.Exp(-(float)eighthPhase * 58f) * ((eighthIndex % 2 == 0) ? 0.055f : 0.11f);
+                // Crisp filtered shaker + rim/clap backbeat
+                float nL = NextAudioNoiseSample();
+                float nR = NextAudioNoiseSample();
+                float hpL = nL - hpHatPrevL + 0.90f * hpHatOutL; hpHatPrevL = nL; hpHatOutL = hpL;
+                float hpR = nR - hpHatPrevR + 0.90f * hpHatOutR; hpHatPrevR = nR; hpHatOutR = hpR;
+                float shakerEnv = (float)Math.Exp(-eighthPhase * 48f) * ((eighthIndex % 2 == 0) ? 0.055f : 0.11f);
+                double backbeatPhase = Math.Min(Math.Abs(beatInBar - 1.0), Math.Abs(beatInBar - 3.0)) * beatSec;
+                float rim = (float)Math.Exp(-backbeatPhase * 34f) * (hpL * 0.18f + (float)Math.Sin(twoPi * 310.0 * backbeatPhase) * 0.12f);
 
-                int noteStep = eighthIndex % 8;
-                float noteFrequency = noteStep == 0 || noteStep == 5 ? 392.00f :
-                    noteStep == 1 || noteStep == 6 ? 440.00f :
-                    noteStep == 2 ? 523.25f : noteStep == 3 || noteStep == 7 ? 587.33f : 659.25f;
-                float noteEnvelope = Mathf.Exp(-(float)eighthPhase * 11f);
-                float pluck = (Mathf.Sin((float)(2.0 * Mathf.PI * noteFrequency * t)) +
-                    0.28f * Mathf.Sin((float)(4.0 * Mathf.PI * noteFrequency * t))) * noteEnvelope * 0.16f;
-                float guitarChop = (Mathf.Sin((float)(2.0 * Mathf.PI * 196.0f * t)) +
-                    Mathf.Sin((float)(2.0 * Mathf.PI * 246.94f * t)) +
-                    Mathf.Sin((float)(2.0 * Mathf.PI * 293.66f * t))) *
-                    (beatInBar % 1.0 > 0.48 && beatInBar % 1.0 < 0.72 ? 0.075f : 0.018f);
+                // Warm marimba/pluck melody over chord progression
+                float[] melody = { 392.0f, 440.0f, 523.25f, 440.0f, 329.63f, 392.0f, 493.88f, 392.0f };
+                float nf = melody[(eighthIndex + barIndex * 2) % melody.Length];
+                float nEnv = (float)Math.Exp(-eighthPhase * 9.5f);
+                float pluck = ((float)Math.Sin(twoPi * nf * t) + 0.24f * (float)Math.Sin(twoPi * nf * 2.0 * t)) * nEnv * 0.16f;
 
-                leftSample = kick + bass + clap + shaker + pluck + guitarChop;
-                rightSample = kick + bass + clap - shaker + pluck * 0.9f + guitarChop;
+                // Stereo soft pad chords
+                float cRoot = bassRoots[barIndex] * 4f;
+                float padL = ((float)Math.Sin(twoPi * cRoot * t) + (float)Math.Sin(twoPi * cRoot * 1.25 * t)) * 0.08f;
+                float padR = ((float)Math.Sin(twoPi * cRoot * 1.5 * t) + (float)Math.Sin(twoPi * cRoot * 1.25 * t)) * 0.08f;
+
+                leftSample = kick + bass + rim + hpL * shakerEnv + pluck * 0.95f + padL;
+                rightSample = kick + bass + rim + hpR * shakerEnv + pluck * 0.80f + padR;
+                lpfAlpha = 0.26f;
             }
-            else if (stationIdx == 1) // Asphalt Electro Pulse (132 BPM High-Octane)
+            else if (stationIdx == 1) // 101.1 Asphalt Electro Pulse (132 BPM filtered club mix)
             {
                 double bpm = 132.0;
                 double beatSec = 60.0 / bpm;
                 double posInBeat = t % beatSec;
-
-                // Punchy 4-on-the-floor electro kick
-                float kick = Mathf.Sin((float)(posInBeat * 180.0 * Mathf.PI * Mathf.Exp(-((float)posInBeat * 30f)))) * 0.8f;
-
-                // Driving rolling saw-wave bassline (16th notes)
+                double barSec = beatSec * 4.0;
+                int barIndex = (int)(t / barSec) % 4;
                 double sixteenth = beatSec / 4.0;
                 int sixteenthIdx = (int)(t / sixteenth) % 16;
-                float[] rootNotes = { 55.0f, 55.0f, 55.0f, 65.41f, 55.0f, 55.0f, 82.41f, 73.42f };
-                float freq = rootNotes[sixteenthIdx % rootNotes.Length];
-                double sawPhase = (t * freq) % 1.0;
-                float saw = ((float)sawPhase * 2f - 1f) * 0.35f;
+                double sixPhase = t % sixteenth;
 
-                // High-energy hi-hats off-beat
-                double hatPos = (t + sixteenth) % (beatSec * 0.5);
-                float hat = NextAudioNoiseSample() * Mathf.Exp(-((float)hatPos * 50f)) * 0.22f;
+                float kFreq = 48f + 145f * (float)Math.Exp(-posInBeat * 34f);
+                float kick = (float)Math.Sin(twoPi * kFreq * posInBeat) * (float)Math.Exp(-posInBeat * 10f) * 0.72f;
+                // Sidechain pump on bass & pad
+                float sidechain = 0.35f + 0.65f * Math.Min(1f, (float)(posInBeat / (beatSec * 0.55)));
 
-                leftSample = kick * 0.7f + saw * 0.8f + hat;
-                rightSample = kick * 0.7f + saw * 0.8f - hat;
+                float[] rootNotes = { 55.0f, 55.0f, 65.41f, 55.0f, 49.00f, 49.00f, 73.42f, 65.41f };
+                float freq = rootNotes[(sixteenthIdx / 2 + barIndex) % rootNotes.Length];
+                float rawSaw = (float)(((t * freq) % 1.0) * 2.0 - 1.0) * 0.45f;
+                float cutoff = 0.06f + 0.14f * (float)Math.Exp(-sixPhase * 18f);
+                lpBass += cutoff * (rawSaw - lpBass);
+                float bass = lpBass * sidechain * 0.78f;
+
+                float nL = NextAudioNoiseSample();
+                float hpL = nL - hpHatPrevL + 0.92f * hpHatOutL; hpHatPrevL = nL; hpHatOutL = hpL;
+                double hatPos = (t + beatSec * 0.5) % beatSec;
+                float hat = hpL * (float)Math.Exp(-hatPos * 42f) * 0.16f;
+
+                float leadF = freq * 4f * ((sixteenthIdx % 4 == 2) ? 1.5f : 1.0f);
+                float lead = (float)Math.Sin(twoPi * leadF * t) * (float)Math.Exp(-sixPhase * 14f) * sidechain * 0.13f;
+
+                leftSample = kick + bass + hat * 0.9f + lead * 0.85f;
+                rightSample = kick + bass + hat * 1.1f + lead * 1.05f;
+                lpfAlpha = 0.32f;
             }
-            else if (stationIdx == 2) // Capital Hip-Hop (85 BPM Trap & Sub 808)
+            else if (stationIdx == 2) // 104.5 Capital Hip-Hop (85 BPM deep 808 trap)
             {
                 double bpm = 85.0;
                 double beatSec = 60.0 / bpm;
-                double posInBar = t % (beatSec * 4.0);
+                double barSec = beatSec * 4.0;
+                double posInBar = t % barSec;
+                double beatPhase = posInBar % beatSec;
+                double hatStep = beatSec * ((int)(posInBar / beatSec) == 3 ? 0.25 : 0.5);
+                double hatPhase = posInBar % hatStep;
 
-                // Booming deep 808 sub bass glide
-                float subFreq = (posInBar < beatSec * 2.0) ? 43.65f : 38.89f; // F1 / D#1
-                float sub808 = Mathf.Sin((float)(2.0 * Mathf.PI * subFreq * t)) * 0.65f;
+                float subFreq = (posInBar < beatSec * 2.0) ? 43.65f : 38.89f;
+                float subEnv = (float)Math.Exp(-(posInBar % (beatSec * 2.0)) * 2.4);
+                float sub808 = (float)Math.Sin(twoPi * subFreq * t) * (0.45f + 0.55f * subEnv) * 0.62f;
 
-                // Crisp trap snare on beats 2 & 4
+                float nL = NextAudioNoiseSample();
+                float hpL = nL - hpHatPrevL + 0.91f * hpHatOutL; hpHatPrevL = nL; hpHatOutL = hpL;
                 double snarePhase = (posInBar + beatSec) % (beatSec * 2.0);
-                float snare = NextAudioNoiseSample() * Mathf.Exp(-((float)snarePhase * 18f)) * 0.45f;
+                float snare = (hpL * 0.32f + (float)Math.Sin(twoPi * 190.0 * snarePhase) * 0.18f) * (float)Math.Exp(-snarePhase * 22f);
+                float hihat = hpL * (float)Math.Exp(-hatPhase * 68f) * 0.10f;
 
-                // Dark minor brass stab
-                float brass = Mathf.Sin((float)(2.0 * Mathf.PI * 174.61f * t)) * 0.2f;
+                // Soft dark minor pad stab
+                float pad = ((float)Math.Sin(twoPi * 174.61f * t) + 0.6f * (float)Math.Sin(twoPi * 207.65f * t)) * 0.08f * (float)Math.Exp(-beatPhase * 3.5);
 
-                leftSample = sub808 + snare + brass;
-                rightSample = sub808 + snare + brass;
+                leftSample = sub808 + snare + hihat * 0.85f + pad;
+                rightSample = sub808 + snare + hihat * 1.15f + pad * 0.92f;
+                lpfAlpha = 0.24f;
             }
-            else // Aso Rock Chillwave (92 BPM Sunset Synth)
+            else // 92.3 Aso Rock Chillwave (warm lush sunset lo-fi)
             {
                 double bpm = 92.0;
                 double beatSec = 60.0 / bpm;
+                double barSec = beatSec * 4.0;
+                int barIndex = (int)(t / barSec) % 4;
+                double beatPhase = t % beatSec;
 
-                // Warm analog pad chord sweep
-                float chord = (Mathf.Sin((float)(2.0 * Mathf.PI * 196.0f * t)) +
-                               Mathf.Sin((float)(2.0 * Mathf.PI * 246.94f * t)) +
-                               Mathf.Sin((float)(2.0 * Mathf.PI * 293.66f * t))) * 0.18f;
+                float[] roots = { 196.00f, 164.81f, 130.81f, 146.83f };
+                float r = roots[barIndex];
+                float lfo = 0.65f + 0.35f * (float)Math.Sin(0.7 * t);
+                float chordL = ((float)Math.Sin(twoPi * r * t) + 0.7f * (float)Math.Sin(twoPi * r * 1.25 * t) + 0.5f * (float)Math.Sin(twoPi * r * 1.5 * t)) * 0.14f * lfo;
+                float chordR = ((float)Math.Sin(twoPi * r * 1.003 * t) + 0.7f * (float)Math.Sin(twoPi * r * 1.252 * t) + 0.5f * (float)Math.Sin(twoPi * r * 1.503 * t)) * 0.14f * lfo;
+                float kick = (float)Math.Sin(twoPi * (55f + 60f * (float)Math.Exp(-beatPhase * 20f)) * beatPhase) * (float)Math.Exp(-beatPhase * 9f) * 0.30f;
 
-                // Soft ambient pulse
-                float pulse = Mathf.Sin((float)(t * 1.8f)) * 0.15f;
-
-                leftSample = chord + pulse;
-                rightSample = chord - pulse;
+                leftSample = chordL + kick;
+                rightSample = chordR + kick;
+                lpfAlpha = 0.16f;
             }
 
-            // Write to stereo buffer
-            data[i] += leftSample * effectiveVol;
+            // Smooth 1-pole output low-pass + warm tanh soft limiter (eliminates clipping & harsh hiss)
+            lpLeft += lpfAlpha * (leftSample - lpLeft);
+            lpRight += lpfAlpha * (rightSample - lpRight);
+
+            float outL = (float)Math.Tanh(lpLeft * 1.25f) * effectiveVol;
+            float outR = (float)Math.Tanh(lpRight * 1.25f) * effectiveVol;
+
+            data[i] += outL;
             if (channels > 1)
-                data[i + 1] += rightSample * effectiveVol;
+                data[i + 1] += outR;
 
             audioTime += sampleDuration;
         }
