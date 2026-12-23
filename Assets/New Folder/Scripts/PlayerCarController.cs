@@ -1311,7 +1311,7 @@ public class PlayerCarController : MonoBehaviour
         "🌙 ABUJA NEON NIGHT (MIDNIGHT)",
         "☁️ OVERCAST DAWN (MORNING)"
     };
-    public int currentTimeOfDayIndex = 1;
+    public int currentTimeOfDayIndex = 0;
 
     public void CycleTimeOfDay()
     {

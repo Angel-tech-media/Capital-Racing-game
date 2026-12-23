@@ -153,8 +153,8 @@ public class AbujaAtmosphereManager : MonoBehaviour
                 ambSky = new Color(0.46f, 0.62f, 0.86f);
                 ambEq = new Color(0.60f, 0.56f, 0.50f);
                 ambGround = new Color(0.28f, 0.21f, 0.16f);
-                fogColor = HexColor("B9CDE0");
-                fogDensity = 0.00016f;
+                fogColor = HexColor("C4D8EC");
+                fogDensity = 0.000085f;
                 nightFactor = 0.0f;
                 buildingEmission = 0.0f;
                 zenith = new Color(0.11f, 0.34f, 0.72f);
@@ -176,8 +176,8 @@ public class AbujaAtmosphereManager : MonoBehaviour
                 ambSky = new Color(0.28f, 0.38f, 0.64f);
                 ambEq = new Color(0.72f, 0.44f, 0.30f);
                 ambGround = new Color(0.22f, 0.14f, 0.12f);
-                fogColor = HexColor("D9885B");
-                fogDensity = 0.00024f;
+                fogColor = HexColor("D69A72");
+                fogDensity = 0.00013f;
                 nightFactor = 0.08f;
                 buildingEmission = 0.45f;
                 zenith = new Color(0.10f, 0.18f, 0.44f);
@@ -200,7 +200,7 @@ public class AbujaAtmosphereManager : MonoBehaviour
                 ambEq = new Color(0.14f, 0.12f, 0.18f);
                 ambGround = new Color(0.05f, 0.05f, 0.07f);
                 fogColor = HexColor("0B1326");
-                fogDensity = 0.00034f;
+                fogDensity = 0.00022f;
                 nightFactor = 1.0f;
                 buildingEmission = 1.25f;
                 zenith = new Color(0.01f, 0.02f, 0.07f);
@@ -222,8 +222,8 @@ public class AbujaAtmosphereManager : MonoBehaviour
                 ambSky = new Color(0.56f, 0.58f, 0.64f);
                 ambEq = new Color(0.68f, 0.60f, 0.54f);
                 ambGround = new Color(0.26f, 0.21f, 0.17f);
-                fogColor = HexColor("C9C0B5");
-                fogDensity = 0.00032f;
+                fogColor = HexColor("CEC8BE");
+                fogDensity = 0.00018f;
                 nightFactor = 0.05f;
                 buildingEmission = 0.15f;
                 zenith = new Color(0.32f, 0.42f, 0.56f);

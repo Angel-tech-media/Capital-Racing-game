@@ -39,7 +39,7 @@ public static class RaceWorldBuilder
     private static Material underpassCeilingMat;
     private static Material streetLampGlowMat;
     private static Material terrainBiomeMat;
-    private static Material corridorGroundMat;
+    private static Material highwayConcreteShoulderMat;
     private static Material guardrailSteelMat;
     private static Material guardrailReflectorMat;
     private static Material palmBarkMat;
@@ -423,7 +423,7 @@ public static class RaceWorldBuilder
             return;
 
         GameObject existingRoot = GameObject.Find("AbujaCentralArea_Runtime");
-        if (existingRoot != null && existingRoot.transform.Find("OSM_Abuja_AirportGIS_V22_Flag") != null)
+        if (existingRoot != null && existingRoot.transform.Find("OSM_Abuja_AirportGIS_V23_Flag") != null)
         {
             cachedRuntimeRoot = existingRoot;
             if (!worldCleaned)
@@ -440,7 +440,7 @@ public static class RaceWorldBuilder
         GameObject[] allObjects = Object.FindObjectsByType<GameObject>(FindObjectsSortMode.None);
         foreach (GameObject go in allObjects)
         {
-            if (go != null && go.name == "AbujaCentralArea_Runtime" && go.transform.Find("OSM_Abuja_AirportGIS_V22_Flag") == null)
+            if (go != null && go.name == "AbujaCentralArea_Runtime" && go.transform.Find("OSM_Abuja_AirportGIS_V23_Flag") == null)
             {
                 go.SetActive(false);
                 Object.Destroy(go);
@@ -466,7 +466,7 @@ public static class RaceWorldBuilder
         DisableLegacySceneRoadObstacles();
 
         GameObject existing = GameObject.Find("AbujaCentralArea_Runtime");
-        if (existing != null && existing.transform.Find("OSM_Abuja_AirportGIS_V22_Flag") != null)
+        if (existing != null && existing.transform.Find("OSM_Abuja_AirportGIS_V23_Flag") != null)
         {
             cachedRuntimeRoot = existing;
             return;
@@ -479,7 +479,7 @@ public static class RaceWorldBuilder
 
         GameObject root = new GameObject("AbujaCentralArea_Runtime");
         cachedRuntimeRoot = root;
-        GameObject markerFlag = new GameObject("OSM_Abuja_AirportGIS_V22_Flag");
+        GameObject markerFlag = new GameObject("OSM_Abuja_AirportGIS_V23_Flag");
         markerFlag.transform.SetParent(root.transform);
         GameObject legacyFlag = new GameObject("PaintedRoadMarkerFlag");
         legacyFlag.transform.SetParent(root.transform);
@@ -684,7 +684,7 @@ public static class RaceWorldBuilder
         underpassCeilingMat = CreateMaterial("Runtime_UnderpassCeiling", new Color(0.15f, 0.16f, 0.18f), 0.15f, 0.02f);
         streetLampGlowMat = CreateEmissiveMaterial("Runtime_StreetLampGlow", new Color(1f, 0.92f, 0.76f), new Color(5.2f, 4.0f, 2.1f));
         terrainBiomeMat = CreateAbujaTerrainBiomeMaterial();
-        corridorGroundMat = CreateAbujaCorridorGroundMaterial();
+        highwayConcreteShoulderMat = CreateConcreteShoulderMaterial();
         guardrailSteelMat = CreateMaterial("Runtime_GuardrailSteel", new Color(0.62f, 0.65f, 0.69f), 0.68f, 0.82f);
         guardrailReflectorMat = CreateEmissiveMaterial("Runtime_GuardrailReflector", new Color(1.0f, 0.72f, 0.12f), new Color(2.4f, 1.4f, 0.18f));
         palmBarkMat = CreateMaterial("Runtime_PalmBark", new Color(0.32f, 0.23f, 0.16f), 0.10f, 0.0f);
@@ -694,9 +694,11 @@ public static class RaceWorldBuilder
 
     static void BuildMainBoulevard(GameObject root)
     {
-        // Real 30m Terrarium DEM + Esri Satellite Imagery Terrain with Road-Carved Corridor
+        // High-Resolution 6x4 Chunked DEM + 4K Satellite Terrain with guaranteed road clearance
+        // (innerCarveR > vertex spacing guarantees zero terrain triangles poke through the road!)
         float minX = -2150f, maxX = 550f, minZ = -800f, maxZ = 2800f;
-        int nx = 140, nz = 176;
+        int nx = 160, nz = 192;
+        int chunksX = 4, chunksZ = 2;
         if (AbujaRealGisData.IsLoaded)
         {
             AbujaGisManifest d = AbujaRealGisData.Data;
@@ -704,44 +706,52 @@ public static class RaceWorldBuilder
             maxX = d.maxX;
             minZ = d.minZ;
             maxZ = d.maxZ;
-            nx = Application.isMobilePlatform ? 160 : 288;
-            nz = Application.isMobilePlatform ? 112 : 192;
+            if (Application.isMobilePlatform)
+            {
+                chunksX = 4; chunksZ = 2;
+                nx = 385; nz = 225; // divisible by 4 and 2
+            }
+            else
+            {
+                chunksX = 6; chunksZ = 4;
+                nx = 721; nz = 385; // ~37.8m X spacing, ~36.9m Z spacing (6x4 chunks of 121x97 verts)
+            }
+        }
+        else
+        {
+            chunksX = 2; chunksZ = 2;
+            nx = 161; nz = 193;
         }
 
-        const float carveCell = 80f;
+        const float carveCell = 60f;
         Dictionary<long, List<Vector3>> carveGrid = null;
         if (cachedGrandLoopSpline != null)
         {
-            int step = AbujaRealGisData.IsLoaded ? 2 : 1;
-            carveGrid = new Dictionary<long, List<Vector3>>(cachedGrandLoopSpline.Count / step + 1);
-            for (int i = 0; i < cachedGrandLoopSpline.Count; i += step)
+            carveGrid = new Dictionary<long, List<Vector3>>(cachedGrandLoopSpline.Count + 1);
+            for (int i = 0; i < cachedGrandLoopSpline.Count; i++)
             {
-                if (cachedGrandLoopSpline[i].flyOffset < 0.50f)
+                Vector3 gp = cachedGrandLoopSpline[i].position;
+                // Always carve against road base (subtracting flyOffset) so hills never bury ground roads OR flyover decks
+                gp.y -= cachedGrandLoopSpline[i].flyOffset;
+                long key = PackGridKey(Mathf.FloorToInt(gp.x / carveCell), Mathf.FloorToInt(gp.z / carveCell));
+                List<Vector3> bucket;
+                if (!carveGrid.TryGetValue(key, out bucket))
                 {
-                    Vector3 gp = cachedGrandLoopSpline[i].position;
-                    long key = PackGridKey(Mathf.FloorToInt(gp.x / carveCell), Mathf.FloorToInt(gp.z / carveCell));
-                    List<Vector3> bucket;
-                    if (!carveGrid.TryGetValue(key, out bucket))
-                    {
-                        bucket = new List<Vector3>(6);
-                        carveGrid[key] = bucket;
-                    }
-                    bucket.Add(gp);
+                    bucket = new List<Vector3>(8);
+                    carveGrid[key] = bucket;
                 }
+                bucket.Add(gp);
             }
         }
 
-        Vector3[] verts = new Vector3[nx * nz];
-        Vector2[] uvs = new Vector2[nx * nz];
-        int[] tris = new int[(nx - 1) * (nz - 1) * 6];
-
-        bool airportMode = IsAirportCorridorMode;
-        float innerCarveR = airportMode ? 13f : (AbujaRealGisData.IsLoaded ? 32f : 17f);
-        float outerBlendR = airportMode ? 30f : (AbujaRealGisData.IsLoaded ? 72f : 35f);
+        float innerCarveR = IsAirportCorridorMode ? 48f : (AbujaRealGisData.IsLoaded ? 48f : 28f);
+        float outerBlendR = IsAirportCorridorMode ? 115f : (AbujaRealGisData.IsLoaded ? 115f : 64f);
         float outerBlendSq = outerBlendR * outerBlendR;
         bool hasJabiPoly = AbujaRealGisData.IsLoaded && AbujaRealGisData.Data.jabiPolyX != null && AbujaRealGisData.Data.jabiPolyX.Length >= 3;
         float lakeCutoffY = hasJabiPoly ? (AbujaRealGisData.Data.jabiWaterY - 0.4f) : -9999f;
 
+        // Compute full carved heightfield first so adjacent chunks share exact seam heights & normals
+        float[] heights = new float[nx * nz];
         for (int iz = 0; iz < nz; iz++)
         {
             float vz = (float)iz / (nz - 1);
@@ -750,18 +760,19 @@ public static class RaceWorldBuilder
             {
                 float ux = (float)ix / (nx - 1);
                 float wx = Mathf.Lerp(minX, maxX, ux);
-                int idx = iz * nx + ix;
-                float h = GetAbujaGroundHeight(wx, wz) - 0.04f;
+                float rawH = GetAbujaGroundHeight(wx, wz);
+                float h = rawH - 0.04f;
+                bool nearRoad = false;
 
                 if (h > lakeCutoffY && carveGrid != null)
                 {
                     float bestSq = outerBlendSq;
-                    float closestRoadY = h;
+                    float minRoadY = float.MaxValue;
                     int gx0 = Mathf.FloorToInt(wx / carveCell);
                     int gz0 = Mathf.FloorToInt(wz / carveCell);
-                    for (int dxCell = -1; dxCell <= 1; dxCell++)
+                    for (int dxCell = -2; dxCell <= 2; dxCell++)
                     {
-                        for (int dzCell = -1; dzCell <= 1; dzCell++)
+                        for (int dzCell = -2; dzCell <= 2; dzCell++)
                         {
                             List<Vector3> bucket;
                             if (!carveGrid.TryGetValue(PackGridKey(gx0 + dxCell, gz0 + dzCell), out bucket))
@@ -772,69 +783,136 @@ public static class RaceWorldBuilder
                                 float dx = wx - gp.x;
                                 float dz = wz - gp.z;
                                 float sq = dx * dx + dz * dz;
-                                if (sq < bestSq)
+                                if (sq < outerBlendSq)
                                 {
-                                    bestSq = sq;
-                                    closestRoadY = gp.y;
+                                    nearRoad = true;
+                                    if (sq < bestSq) bestSq = sq;
+                                    if (gp.y < minRoadY) minRoadY = gp.y;
                                 }
                             }
                         }
                     }
 
-                    if (bestSq < outerBlendSq)
+                    if (nearRoad)
                     {
                         float d = Mathf.Sqrt(bestSq);
-                        float carvedY = Mathf.Min(h, closestRoadY - 0.85f);
+                        float carvedY = Mathf.Min(h, minRoadY - 1.45f);
                         h = (d < innerCarveR)
                             ? carvedY
                             : Mathf.Lerp(carvedY, h, Mathf.SmoothStep(innerCarveR, outerBlendR, d));
                     }
                 }
 
-                verts[idx] = new Vector3(wx, h, wz);
-                uvs[idx] = new Vector2(ux, vz);
+                // Subtle 1.28x vertical relief on elevated flanking Abuja ridges outside the road corridor
+                if (!nearRoad && h > lakeCutoffY && IsAirportCorridorMode)
+                {
+                    const float valleyRef = -65f;
+                    if (h > valleyRef)
+                    {
+                        h = valleyRef + (h - valleyRef) * 1.28f;
+                    }
+                }
+
+                heights[iz * nx + ix] = h;
             }
         }
 
-        int t = 0;
-        for (int iz = 0; iz < nz - 1; iz++)
+        // Compute smooth world-space normals across full heightfield so chunk seams are 100% invisible
+        float dxWorld = (maxX - minX) / (nx - 1);
+        float dzWorld = (maxZ - minZ) / (nz - 1);
+        Vector3[] normals = new Vector3[nx * nz];
+        for (int iz = 0; iz < nz; iz++)
         {
-            for (int ix = 0; ix < nx - 1; ix++)
+            int zm = Mathf.Max(0, iz - 1);
+            int zp = Mathf.Min(nz - 1, iz + 1);
+            float zSpan = (zp - zm) * dzWorld;
+            for (int ix = 0; ix < nx; ix++)
             {
-                int i00 = iz * nx + ix;
-                int i10 = i00 + 1;
-                int i01 = i00 + nx;
-                int i11 = i01 + 1;
-
-                tris[t++] = i00;
-                tris[t++] = i01;
-                tris[t++] = i10;
-
-                tris[t++] = i10;
-                tris[t++] = i01;
-                tris[t++] = i11;
+                int xm = Mathf.Max(0, ix - 1);
+                int xp = Mathf.Min(nx - 1, ix + 1);
+                float xSpan = (xp - xm) * dxWorld;
+                float dHdx = (heights[iz * nx + xp] - heights[iz * nx + xm]) / Mathf.Max(0.01f, xSpan);
+                float dHdz = (heights[zp * nx + ix] - heights[zm * nx + ix]) / Mathf.Max(0.01f, zSpan);
+                normals[iz * nx + ix] = new Vector3(-dHdx, 1f, -dHdz).normalized;
             }
         }
 
-        Mesh terrainMesh = new Mesh();
-        terrainMesh.name = "AbujaTopographyTerrainMesh";
-        terrainMesh.vertices = verts;
-        terrainMesh.uv = uvs;
-        terrainMesh.triangles = tris;
-        terrainMesh.RecalculateNormals();
-        terrainMesh.RecalculateTangents();
-        terrainMesh.RecalculateBounds();
+        // Split into frustum-culled terrain chunks sharing exact edge vertices and normals
+        int cellPerChunkX = (nx - 1) / chunksX;
+        int cellPerChunkZ = (nz - 1) / chunksZ;
+        GameObject terrainRoot = new GameObject("GrandLoop_TopographyTerrain");
+        terrainRoot.transform.SetParent(root.transform, false);
 
-        GameObject terrainObj = new GameObject("GrandLoop_TopographyTerrain");
-        terrainObj.transform.SetParent(root.transform, false);
-        MeshFilter mf = terrainObj.AddComponent<MeshFilter>();
-        mf.sharedMesh = terrainMesh;
-        MeshRenderer mr = terrainObj.AddComponent<MeshRenderer>();
-        mr.material = terrainBiomeMat;
+        for (int cz = 0; cz < chunksZ; cz++)
+        {
+            int zStart = cz * cellPerChunkZ;
+            int zEnd = (cz == chunksZ - 1) ? (nz - 1) : (zStart + cellPerChunkZ);
+            int cNz = zEnd - zStart + 1;
 
-        MeshCollider mc = terrainObj.AddComponent<MeshCollider>();
-        mc.sharedMesh = terrainMesh;
-        mc.material = roadPhysicsMat;
+            for (int cx = 0; cx < chunksX; cx++)
+            {
+                int xStart = cx * cellPerChunkX;
+                int xEnd = (cx == chunksX - 1) ? (nx - 1) : (xStart + cellPerChunkX);
+                int cNx = xEnd - xStart + 1;
+
+                Vector3[] cVerts = new Vector3[cNx * cNz];
+                Vector3[] cNorms = new Vector3[cNx * cNz];
+                Vector2[] cUvs = new Vector2[cNx * cNz];
+                int[] cTris = new int[(cNx - 1) * (cNz - 1) * 6];
+
+                for (int lz = 0; lz < cNz; lz++)
+                {
+                    int iz = zStart + lz;
+                    float vz = (float)iz / (nz - 1);
+                    float wz = Mathf.Lerp(minZ, maxZ, vz);
+                    for (int lx = 0; lx < cNx; lx++)
+                    {
+                        int ix = xStart + lx;
+                        float ux = (float)ix / (nx - 1);
+                        float wx = Mathf.Lerp(minX, maxX, ux);
+                        int gIdx = iz * nx + ix;
+                        int lIdx = lz * cNx + lx;
+                        cVerts[lIdx] = new Vector3(wx, heights[gIdx], wz);
+                        cNorms[lIdx] = normals[gIdx];
+                        cUvs[lIdx] = new Vector2(ux, vz);
+                    }
+                }
+
+                int t = 0;
+                for (int lz = 0; lz < cNz - 1; lz++)
+                {
+                    for (int lx = 0; lx < cNx - 1; lx++)
+                    {
+                        int i00 = lz * cNx + lx;
+                        int i10 = i00 + 1;
+                        int i01 = i00 + cNx;
+                        int i11 = i01 + 1;
+                        cTris[t++] = i00; cTris[t++] = i01; cTris[t++] = i10;
+                        cTris[t++] = i10; cTris[t++] = i01; cTris[t++] = i11;
+                    }
+                }
+
+                Mesh chunkMesh = new Mesh();
+                chunkMesh.name = $"AbujaTopographyChunk_{cx}_{cz}";
+                chunkMesh.vertices = cVerts;
+                chunkMesh.normals = cNorms;
+                chunkMesh.uv = cUvs;
+                chunkMesh.triangles = cTris;
+                chunkMesh.RecalculateTangents();
+                chunkMesh.RecalculateBounds();
+
+                GameObject chunkObj = new GameObject($"GrandLoop_TopographyChunk_{cx}_{cz}");
+                chunkObj.transform.SetParent(terrainRoot.transform, false);
+                MeshFilter mf = chunkObj.AddComponent<MeshFilter>();
+                mf.sharedMesh = chunkMesh;
+                MeshRenderer mr = chunkObj.AddComponent<MeshRenderer>();
+                mr.material = terrainBiomeMat;
+
+                MeshCollider mc = chunkObj.AddComponent<MeshCollider>();
+                mc.sharedMesh = chunkMesh;
+                mc.material = roadPhysicsMat;
+            }
+        }
 
         // Open-World outer district boundary colliders spanning full DEM elevation range (-120m..+450m)
         float midX = (minX + maxX) * 0.5f;
@@ -1053,7 +1131,7 @@ public static class RaceWorldBuilder
         // 1. Generate Main Dual-Carriageway Asphalt Highway Mesh (16m per direction on Airport Road, 22m on Central Loop)
         bool airportMode = IsAirportCorridorMode;
         float roadWidth = airportMode ? 16.0f : 22.0f;
-        float shoulderWidth = airportMode ? 20.5f : 28.0f;
+        float shoulderWidth = airportMode ? 19.6f : 26.0f;
         float edgeOff = roadWidth * 0.5f + 0.25f;
         float propClear = airportMode ? 10.5f : 13.5f;
 
@@ -1112,59 +1190,73 @@ public static class RaceWorldBuilder
         mc.sharedMesh = roadMesh;
         mc.material = roadPhysicsMat;
 
-        // 2. Generate Solid Red-Laterite Embankment Skirts along both road edges dropping -5m below terrain
+        // 2. Clean Paved Concrete Highway Shoulders & Sloped Embankment dropping -4.5m into carved terrain
+        // (half shoulder = 9.8m strictly < 10.3m half of min 20.6m opposite-carriageway separation!)
         GameObject skirtObj = new GameObject("GrandLoop_RoadEmbankmentSkirtMesh");
         skirtObj.transform.SetParent(root.transform, false);
 
         MeshFilter smf = skirtObj.AddComponent<MeshFilter>();
         MeshRenderer smr = skirtObj.AddComponent<MeshRenderer>();
-        smr.material = lateriteShoulderMat;
+        smr.material = highwayConcreteShoulderMat != null ? highwayConcreteShoulderMat : flyoverConcreteMat;
 
         Mesh skirtMesh = new Mesh();
         skirtMesh.name = "RoadEmbankmentSkirtMesh";
         skirtMesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
 
-        Vector3[] sVertices = new Vector3[sampleCount * 4];
-        Vector2[] sUvs = new Vector2[sampleCount * 4];
-        List<int> sTriangles = new List<int>(sampleCount * 12);
+        float pavedHalf = (shoulderWidth * 0.5f);           // 9.8m on Airport Road (1.8m paved apron)
+        float dropHalf = pavedHalf + 0.4f;                  // 10.2m outer lip dropping straight into carved ground
+        Vector3[] sVertices = new Vector3[sampleCount * 6];
+        Vector2[] sUvs = new Vector2[sampleCount * 6];
+        List<int> sTriangles = new List<int>(sampleCount * 24);
 
         for (int i = 0; i < sampleCount; i++)
         {
             SplineSample s = spline[i];
             Vector3 flatRight = new Vector3(s.right.x, 0f, s.right.z).normalized;
 
-            Vector3 innerL = s.position - s.right * (roadWidth * 0.5f);
-            Vector3 innerR = s.position + s.right * (roadWidth * 0.5f);
+            Vector3 innerL = s.position - s.right * (roadWidth * 0.5f) + Vector3.down * 0.02f;
+            Vector3 innerR = s.position + s.right * (roadWidth * 0.5f) + Vector3.down * 0.02f;
 
-            Vector3 outerXZL = new Vector3(s.position.x, 0f, s.position.z) - flatRight * (shoulderWidth * 0.5f + 0.5f);
-            Vector3 outerXZR = new Vector3(s.position.x, 0f, s.position.z) + flatRight * (shoulderWidth * 0.5f + 0.5f);
-            Vector3 outerL = new Vector3(outerXZL.x, GetAbujaGroundHeight(outerXZL.x, outerXZL.z) - 5.0f, outerXZL.z);
-            Vector3 outerR = new Vector3(outerXZR.x, GetAbujaGroundHeight(outerXZR.x, outerXZR.z) - 5.0f, outerXZR.z);
+            Vector3 midL = s.position - flatRight * pavedHalf + Vector3.down * 0.12f;
+            Vector3 midR = s.position + flatRight * pavedHalf + Vector3.down * 0.12f;
 
-            int b = i * 4;
+            Vector3 outerXZL = new Vector3(s.position.x, 0f, s.position.z) - flatRight * dropHalf;
+            Vector3 outerXZR = new Vector3(s.position.x, 0f, s.position.z) + flatRight * dropHalf;
+            Vector3 outerL = new Vector3(outerXZL.x, s.position.y - 4.5f, outerXZL.z);
+            Vector3 outerR = new Vector3(outerXZR.x, s.position.y - 4.5f, outerXZR.z);
+
+            int b = i * 6;
             sVertices[b + 0] = outerL;
-            sVertices[b + 1] = innerL;
-            sVertices[b + 2] = innerR;
-            sVertices[b + 3] = outerR;
+            sVertices[b + 1] = midL;
+            sVertices[b + 2] = innerL;
+            sVertices[b + 3] = innerR;
+            sVertices[b + 4] = midR;
+            sVertices[b + 5] = outerR;
 
-            float v = s.distance / 12.0f;
+            float v = s.distance / 10.0f;
             sUvs[b + 0] = new Vector2(0f, v);
-            sUvs[b + 1] = new Vector2(0.35f, v);
-            sUvs[b + 2] = new Vector2(0.65f, v);
-            sUvs[b + 3] = new Vector2(1f, v);
+            sUvs[b + 1] = new Vector2(0.5f, v);
+            sUvs[b + 2] = new Vector2(1.0f, v);
+            sUvs[b + 3] = new Vector2(0f, v);
+            sUvs[b + 4] = new Vector2(0.5f, v);
+            sUvs[b + 5] = new Vector2(1.0f, v);
 
             int nextI = (i + 1) % sampleCount;
             if (s.flyOffset > 0.55f && spline[nextI].flyOffset > 0.55f)
                 continue;
 
-            int nb = nextI * 4;
-            // Left embankment skirt triangles
+            int nb = nextI * 6;
+            // Left drop + left paved shoulder
             sTriangles.Add(b + 0); sTriangles.Add(nb + 0); sTriangles.Add(b + 1);
             sTriangles.Add(b + 1); sTriangles.Add(nb + 0); sTriangles.Add(nb + 1);
+            sTriangles.Add(b + 1); sTriangles.Add(nb + 1); sTriangles.Add(b + 2);
+            sTriangles.Add(b + 2); sTriangles.Add(nb + 1); sTriangles.Add(nb + 2);
 
-            // Right embankment skirt triangles
-            sTriangles.Add(b + 2); sTriangles.Add(nb + 2); sTriangles.Add(b + 3);
-            sTriangles.Add(b + 3); sTriangles.Add(nb + 2); sTriangles.Add(nb + 3);
+            // Right paved shoulder + right drop
+            sTriangles.Add(b + 3); sTriangles.Add(nb + 3); sTriangles.Add(b + 4);
+            sTriangles.Add(b + 4); sTriangles.Add(nb + 3); sTriangles.Add(nb + 4);
+            sTriangles.Add(b + 4); sTriangles.Add(nb + 4); sTriangles.Add(b + 5);
+            sTriangles.Add(b + 5); sTriangles.Add(nb + 4); sTriangles.Add(nb + 5);
         }
 
         skirtMesh.vertices = sVertices;
@@ -1284,7 +1376,6 @@ public static class RaceWorldBuilder
             }
         }
 
-        BuildHighResCorridorApron(root, spline, roadWidth);
         BuildBatchedHighwayGuardrails(root, spline, roadWidth);
         BuildBatchedRoadsidePalms(root, roadsidePalmPositions);
 
@@ -1296,81 +1387,12 @@ public static class RaceWorldBuilder
         }
     }
 
-    static void BuildHighResCorridorApron(GameObject root, List<SplineSample> spline, float roadWidth)
-    {
-        int n = spline.Count;
-        if (n < 4 || corridorGroundMat == null) return;
-
-        float halfRoad = roadWidth * 0.5f;
-        // 10 lateral offsets per cross-section: 5 left (outer->inner) + 5 right (inner->outer)
-        float[] latOff = {
-            -(halfRoad + 145f), -(halfRoad + 55f), -(halfRoad + 14f), -(halfRoad + 3.5f), -(halfRoad + 0.1f),
-             (halfRoad + 0.1f),  (halfRoad + 3.5f),  (halfRoad + 14f),  (halfRoad + 55f),  (halfRoad + 145f)
-        };
-        float[] yBias = { -1.5f, -0.55f, -0.18f, -0.06f, -0.03f, -0.03f, -0.06f, -0.18f, -0.55f, -1.5f };
-        int cols = latOff.Length;
-
-        Vector3[] verts = new Vector3[n * cols];
-        Vector2[] uvs = new Vector2[n * cols];
-        List<int> tris = new List<int>(n * (cols - 1) * 6);
-
-        for (int i = 0; i < n; i++)
-        {
-            SplineSample s = spline[i];
-            Vector3 flatRight = new Vector3(s.right.x, 0f, s.right.z).normalized;
-            float vCoord = s.distance / 16.0f;
-
-            for (int c = 0; c < cols; c++)
-            {
-                float off = latOff[c];
-                Vector3 wp = s.position + flatRight * off;
-                float gY = GetAbujaGroundHeight(wp.x, wp.z);
-                float tToTerrain = Mathf.Clamp01((Mathf.Abs(off) - halfRoad - 3.5f) / 141.5f);
-                float y = (c == 4 || c == 5)
-                    ? s.position.y + yBias[c]
-                    : Mathf.Lerp(s.position.y + yBias[c], gY + yBias[c], tToTerrain);
-
-                int idx = i * cols + c;
-                verts[idx] = new Vector3(wp.x, y, wp.z);
-                uvs[idx] = new Vector2(off / 16.0f, vCoord);
-            }
-
-            int nextI = (i + 1) % n;
-            if (s.flyOffset > 0.65f && spline[nextI].flyOffset > 0.65f)
-                continue;
-
-            for (int c = 0; c < cols - 1; c++)
-            {
-                // Skip across the asphalt carriageway between inner left (4) and inner right (5)
-                if (c == 4) continue;
-                int a00 = i * cols + c;
-                int a01 = a00 + 1;
-                int a10 = nextI * cols + c;
-                int a11 = a10 + 1;
-                tris.Add(a00); tris.Add(a10); tris.Add(a01);
-                tris.Add(a01); tris.Add(a10); tris.Add(a11);
-            }
-        }
-
-        GameObject apronObj = new GameObject("GrandLoop_HighResCorridorApron");
-        apronObj.transform.SetParent(root.transform, false);
-        Mesh mesh = new Mesh { name = "HighResCorridorApronMesh", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
-        mesh.vertices = verts;
-        mesh.uv = uvs;
-        mesh.triangles = tris.ToArray();
-        mesh.RecalculateNormals();
-        mesh.RecalculateTangents();
-        mesh.RecalculateBounds();
-        apronObj.AddComponent<MeshFilter>().sharedMesh = mesh;
-        apronObj.AddComponent<MeshRenderer>().material = corridorGroundMat;
-    }
-
     static void BuildBatchedHighwayGuardrails(GameObject root, List<SplineSample> spline, float roadWidth)
     {
         int n = spline.Count;
         if (n < 6 || guardrailSteelMat == null) return;
 
-        float railOffset = roadWidth * 0.5f + 1.05f;
+        float railOffset = roadWidth * 0.5f + 0.95f;
         int stride = 2;
 
         List<Vector3> sVerts = new List<Vector3>(n * 8);
@@ -3060,7 +3082,7 @@ public static class RaceWorldBuilder
 
     static Material CreateAsphaltMaterial(bool includeRoadMarkings)
     {
-        Material material = CreateMaterial(includeRoadMarkings ? "Runtime_AsphaltMarked" : "Runtime_AsphaltPlain", Color.white, 0.85f, 0.06f);
+        Material material = CreateMaterial(includeRoadMarkings ? "Runtime_AsphaltMarked" : "Runtime_AsphaltPlain", Color.white, 0.55f, 0.04f);
         int size = Application.isMobilePlatform ? 256 : 512;
         float texScale = 1024f / size;
         Texture2D texture = new Texture2D(size, size, TextureFormat.RGBA32, true);
@@ -3069,8 +3091,8 @@ public static class RaceWorldBuilder
         Color32[] metGloss = new Color32[size * size];
         float[] heightField = new float[size * size];
 
-        Color yellowPaint = new Color(1.0f, 0.82f, 0.08f, 1f);
-        Color whitePaint = new Color(0.96f, 0.96f, 0.94f, 1f);
+        Color yellowPaint = new Color(1.0f, 0.84f, 0.12f, 1f);
+        Color whitePaint = new Color(0.97f, 0.97f, 0.96f, 1f);
 
         for (int y = 0; y < size; y++)
         {
@@ -3078,23 +3100,21 @@ public static class RaceWorldBuilder
             for (int x = 0; x < size; x++)
             {
                 float u = (float)x / size;
-                float fineGrain = Random.Range(0.90f, 1.05f);
+                float fineGrain = Random.Range(0.92f, 1.06f);
                 float stoneSpecks = Mathf.PerlinNoise(x * 0.45f * texScale, y * 0.45f * texScale) * 0.07f;
                 float broadWear = Mathf.PerlinNoise(x * 0.04f * texScale, y * 0.04f * texScale) * 0.04f;
-                float wetPuddle = Mathf.PerlinNoise(x * 0.015f * texScale + 12f, y * 0.015f * texScale + 7f);
-                bool isWet = wetPuddle > 0.56f;
-                float sheenShade = isWet ? 0.80f : 1.0f;
 
-                float tireTrack1 = 1f - Mathf.Clamp01(1f - Mathf.Abs(u - 0.16f) * 12f) * 0.12f;
-                float tireTrack2 = 1f - Mathf.Clamp01(1f - Mathf.Abs(u - 0.37f) * 12f) * 0.12f;
-                float tireTrack3 = 1f - Mathf.Clamp01(1f - Mathf.Abs(u - 0.63f) * 12f) * 0.12f;
-                float tireTrack4 = 1f - Mathf.Clamp01(1f - Mathf.Abs(u - 0.84f) * 12f) * 0.12f;
+                float tireTrack1 = 1f - Mathf.Clamp01(1f - Mathf.Abs(u - 0.16f) * 12f) * 0.10f;
+                float tireTrack2 = 1f - Mathf.Clamp01(1f - Mathf.Abs(u - 0.37f) * 12f) * 0.10f;
+                float tireTrack3 = 1f - Mathf.Clamp01(1f - Mathf.Abs(u - 0.63f) * 12f) * 0.10f;
+                float tireTrack4 = 1f - Mathf.Clamp01(1f - Mathf.Abs(u - 0.84f) * 12f) * 0.10f;
                 float groove = Mathf.Min(Mathf.Min(tireTrack1, tireTrack2), Mathf.Min(tireTrack3, tireTrack4));
 
-                float brightness = Mathf.Clamp((0.15f + stoneSpecks + broadWear) * fineGrain * groove * sheenShade, 0.08f, 0.24f);
-                Color pixelColor = new Color(brightness, brightness * 1.03f, brightness * 1.07f, 1f);
-                byte smoothByte = (byte)(isWet || groove < 0.94f ? 210 : 95);
-                heightField[y * size + x] = stoneSpecks * 1.8f + (fineGrain - 0.97f) * 0.6f + (groove - 1.0f) * 0.7f;
+                // Clean dark-charcoal Abuja expressway tarmac (cool-neutral tint, NO brownish puddle sheen!)
+                float brightness = Mathf.Clamp((0.075f + stoneSpecks * 0.65f + broadWear * 0.60f) * fineGrain * groove, 0.055f, 0.145f);
+                Color pixelColor = new Color(brightness * 0.97f, brightness * 0.99f, brightness * 1.04f, 1f);
+                byte smoothByte = (byte)(groove < 0.94f ? 115 : 58);
+                heightField[y * size + x] = stoneSpecks * 1.8f + (fineGrain - 0.99f) * 0.6f + (groove - 1.0f) * 0.6f;
 
                 if (includeRoadMarkings)
                 {
@@ -3194,7 +3214,7 @@ public static class RaceWorldBuilder
         metGlossTex.filterMode = FilterMode.Trilinear;
         metGlossTex.anisoLevel = 8;
         if (material.HasProperty("_MetallicGlossMap")) material.SetTexture("_MetallicGlossMap", metGlossTex);
-        if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", 0.85f);
+        if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", 0.55f);
         material.EnableKeyword("_METALLICSPECGLOSSMAP");
         return material;
     }
@@ -3429,41 +3449,27 @@ public static class RaceWorldBuilder
         return material;
     }
 
-    static Material CreateAbujaCorridorGroundMaterial()
+    static Material CreateConcreteShoulderMaterial()
     {
-        Material mat = CreateMaterial("Runtime_AbujaCorridorGround", Color.white, 0.08f, 0.0f);
-        int size = Application.isMobilePlatform ? 256 : 512;
+        Material mat = CreateMaterial("Runtime_HighwayConcreteShoulder", Color.white, 0.18f, 0.02f);
+        int size = 256;
         Texture2D albedo = new Texture2D(size, size, TextureFormat.RGBA32, true);
         Color32[] pixels = new Color32[size * size];
         float[] heightField = new float[size * size];
 
-        Color savannaGreen = new Color(0.24f, 0.34f, 0.16f, 1f);
-        Color dryGrass = new Color(0.45f, 0.40f, 0.23f, 1f);
-        Color lateriteRed = new Color(0.56f, 0.29f, 0.16f, 1f);
-        Color gravelEdge = new Color(0.46f, 0.42f, 0.36f, 1f);
-
+        Color baseConcrete = new Color(0.361f, 0.376f, 0.404f, 1f); // Weathered #5C6067 highway shoulder concrete
         for (int y = 0; y < size; y++)
         {
             float fy = (float)y / size;
+            bool joint = (y % 64) < 3;
             for (int x = 0; x < size; x++)
             {
                 float fx = (float)x / size;
-                // Seamless periodic coordinates via toroidal wrap
-                float u1 = Mathf.Cos(fx * Mathf.PI * 2f) * 1.4f + 3.2f;
-                float v1 = Mathf.Sin(fx * Mathf.PI * 2f) * 1.4f + 3.2f;
-                float u2 = Mathf.Cos(fy * Mathf.PI * 2f) * 1.4f + 5.7f;
-                float v2 = Mathf.Sin(fy * Mathf.PI * 2f) * 1.4f + 5.7f;
-                float macro = Mathf.PerlinNoise(u1 + u2 * 0.4f, v1 + v2 * 0.4f);
-                float med = Mathf.PerlinNoise(fx * 18f + 1.3f, fy * 18f + 4.1f);
-                float fine = Mathf.PerlinNoise(fx * 64f + 9.2f, fy * 64f + 2.7f);
-
-                Color c = Color.Lerp(savannaGreen, dryGrass, Mathf.Clamp01(macro * 1.15f - 0.15f));
-                float redSoilMask = Mathf.Clamp01((med - 0.50f) * 2.4f);
-                c = Color.Lerp(c, lateriteRed, redSoilMask * 0.72f);
-                if (fine > 0.74f) c = Color.Lerp(c, gravelEdge, 0.38f);
-                float grit = 0.86f + fine * 0.28f;
-                pixels[y * size + x] = c * grit;
-                heightField[y * size + x] = macro * 0.35f + med * 0.35f + fine * 0.30f;
+                float n1 = Mathf.PerlinNoise(fx * 12f + 2.1f, fy * 12f + 4.7f);
+                float grit = Mathf.PerlinNoise(fx * 64f + 8.3f, fy * 64f + 1.9f);
+                float shade = joint ? 0.72f : (0.88f + n1 * 0.14f + (grit - 0.5f) * 0.10f);
+                pixels[y * size + x] = baseConcrete * shade;
+                heightField[y * size + x] = joint ? 0.15f : (0.55f + n1 * 0.25f + grit * 0.20f);
             }
         }
 
@@ -3473,11 +3479,11 @@ public static class RaceWorldBuilder
         albedo.filterMode = FilterMode.Trilinear;
         albedo.anisoLevel = 8;
 
-        Texture2D norm = BuildTileableNormalMap(heightField, size, 1.35f);
+        Texture2D norm = BuildTileableNormalMap(heightField, size, 0.9f);
         mat.mainTexture = albedo;
         if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", albedo);
         if (mat.HasProperty("_BumpMap")) mat.SetTexture("_BumpMap", norm);
-        if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", 0.75f);
+        if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", 0.55f);
         mat.EnableKeyword("_NORMALMAP");
         return mat;
     }
@@ -3636,10 +3642,10 @@ public static class RaceWorldBuilder
                     float n1 = Mathf.PerlinNoise(fx * 16f + 3.1f, fy * 16f + 7.4f);
                     float n2 = Mathf.PerlinNoise(fx * 48f + 11.7f, fy * 48f + 1.9f);
                     float grit = Mathf.PerlinNoise(fx * 96f + 22.3f, fy * 96f + 14.5f);
-                    float v = Mathf.Clamp(0.38f + (n1 * 0.45f + n2 * 0.35f + grit * 0.20f) * 0.24f, 0.38f, 0.62f);
-                    byte rByte = (byte)Mathf.Clamp(Mathf.RoundToInt(v * 255f * (0.98f + n1 * 0.06f)), 0, 255);
-                    byte gByte = (byte)Mathf.Clamp(Mathf.RoundToInt(v * 255f * (1.02f - grit * 0.04f)), 0, 255);
-                    byte bByte = (byte)Mathf.Clamp(Mathf.RoundToInt(v * 255f * 0.94f), 0, 255);
+                    float v = Mathf.Clamp(0.45f + (n1 * 0.45f + n2 * 0.35f + grit * 0.20f) * 0.10f, 0.45f, 0.55f);
+                    byte rByte = (byte)Mathf.Clamp(Mathf.RoundToInt(v * 255f * (0.97f + n1 * 0.03f)), 0, 255);
+                    byte gByte = (byte)Mathf.Clamp(Mathf.RoundToInt(v * 255f * (1.02f - grit * 0.02f)), 0, 255);
+                    byte bByte = (byte)Mathf.Clamp(Mathf.RoundToInt(v * 255f * 0.96f), 0, 255);
                     dPixels[y * dSize + x] = new Color32(rByte, gByte, bByte, 255);
                     dHeight[y * dSize + x] = n1 * 0.50f + n2 * 0.32f + grit * 0.18f;
                 }
