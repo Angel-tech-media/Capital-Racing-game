@@ -96,6 +96,9 @@ public class RaceProgressTracker : MonoBehaviour
     private Text pauseMenuOptionsText;
     private RectTransform roadMapPanelRt;
     private RectTransform roadMapCanvasRt;
+    private RectTransform roadMapHeaderBgRt;
+    private RectTransform roadMapAccentRt;
+    private Text roadMapTitleText;
     private Button scoreboardRaceAgainBtn;
     private Button scoreboardCareerBtn;
 
@@ -1181,6 +1184,9 @@ public class RaceProgressTracker : MonoBehaviour
             roadMapPanelRt = null;
             roadMapContentRect = null;
             roadMapCanvasRt = null;
+            roadMapHeaderBgRt = null;
+            roadMapAccentRt = null;
+            roadMapTitleText = null;
             roadMapStaticRect = null;
             roadMapDotsRect = null;
         }
@@ -1706,8 +1712,18 @@ public class RaceProgressTracker : MonoBehaviour
     private static float ActiveMapMaxX => AbujaRealGisData.IsLoaded ? AbujaRealGisData.Data.maxX : 250f;
     private static float ActiveMapMinZ => AbujaRealGisData.IsLoaded ? AbujaRealGisData.Data.minZ : -600f;
     private static float ActiveMapMaxZ => AbujaRealGisData.IsLoaded ? AbujaRealGisData.Data.maxZ : 2300f;
-    private static float ActiveMapWidthPx => AbujaRealGisData.IsLoaded ? 420f : 320f;
-    private static float ActiveMapHeightPx => AbujaRealGisData.IsLoaded ? 215f : 464f;
+    private static float ActiveMapWidthPx => AbujaRealGisData.IsLoaded ? 1040f : 850f;
+    private static float ActiveMapHeightPx => 510f;
+
+    private float GetActiveMapZoom(bool fullScreen)
+    {
+        if (fullScreen)
+            return 1.0f;
+        if (CurrentCourseMode == RaceBootstrap.RaceCourseMode.LifeCampRoundaboutDrift)
+            return Mathf.Min(320f / ActiveMapWidthPx, 214f / ActiveMapHeightPx);
+        // Native 1040x510 canvas zoomed so corner 340x230 radar matches ~4.2x zoom of the old 420x215 full-map box
+        return AbujaRealGisData.IsLoaded ? 1.70f : 1.0f;
+    }
 
     void ApplyMapSizing(bool fullScreen)
     {
@@ -1716,38 +1732,115 @@ public class RaceProgressTracker : MonoBehaviour
 
         float baseW = ActiveMapWidthPx;
         float baseH = ActiveMapHeightPx;
+        float viewW = fullScreen ? baseW : 340f;
+        float viewH = fullScreen ? baseH : 230f;
 
         if (fullScreen)
         {
-            float fsW = AbujaRealGisData.IsLoaded ? 1060f : 850f;
-            float fsH = 540f;
             roadMapPanelRt.SetAsLastSibling();
             roadMapPanelRt.anchorMin = new Vector2(0.5f, 0.5f);
             roadMapPanelRt.anchorMax = new Vector2(0.5f, 0.5f);
             roadMapPanelRt.pivot = new Vector2(0.5f, 0.5f);
             roadMapPanelRt.anchoredPosition = Vector2.zero;
-            roadMapPanelRt.sizeDelta = new Vector2(fsW + 30f, fsH + 80f);
-
-            if (roadMapCanvasRt != null)
-            {
-                roadMapCanvasRt.anchoredPosition = new Vector2(0f, -16f);
-                roadMapCanvasRt.sizeDelta = new Vector2(baseW, baseH);
-                roadMapCanvasRt.localScale = new Vector3(fsW / baseW, fsH / baseH, 1f);
-            }
+            roadMapPanelRt.sizeDelta = new Vector2(1080f, 580f);
         }
         else
         {
             roadMapPanelRt.anchorMin = new Vector2(1f, 1f);
             roadMapPanelRt.anchorMax = new Vector2(1f, 1f);
             roadMapPanelRt.pivot = new Vector2(1f, 1f);
-            roadMapPanelRt.anchoredPosition = new Vector2(-28f, -24f);
-            roadMapPanelRt.sizeDelta = new Vector2(baseW + 20f, baseH + 54f);
+            roadMapPanelRt.anchoredPosition = new Vector2(-24f, -24f);
+            roadMapPanelRt.sizeDelta = new Vector2(viewW + 16f, viewH + 46f);
+        }
 
-            if (roadMapCanvasRt != null)
+        float frameH = roadMapPanelRt.sizeDelta.y;
+        float headerH = fullScreen ? 36f : 28f;
+        float headerY = frameH * 0.5f - headerH * 0.5f - 6f;
+
+        if (roadMapHeaderBgRt != null)
+        {
+            roadMapHeaderBgRt.anchoredPosition = new Vector2(0f, headerY);
+            roadMapHeaderBgRt.sizeDelta = new Vector2(roadMapPanelRt.sizeDelta.x - 12f, headerH);
+        }
+        if (roadMapAccentRt != null)
+        {
+            roadMapAccentRt.anchoredPosition = new Vector2(0f, headerY + headerH * 0.5f - 1.5f);
+            roadMapAccentRt.sizeDelta = new Vector2(roadMapPanelRt.sizeDelta.x - 12f, 3f);
+        }
+        if (roadMapTitleText != null)
+        {
+            RectTransform trt = roadMapTitleText.rectTransform;
+            trt.anchoredPosition = new Vector2(0f, headerY);
+            trt.sizeDelta = new Vector2(roadMapPanelRt.sizeDelta.x - 24f, headerH);
+            roadMapTitleText.fontSize = fullScreen ? 13 : 10;
+            if (CurrentCourseMode == RaceBootstrap.RaceCourseMode.LifeCampRoundaboutDrift)
             {
-                roadMapCanvasRt.anchoredPosition = new Vector2(0f, -16f);
-                roadMapCanvasRt.sizeDelta = new Vector2(baseW, baseH);
-                roadMapCanvasRt.localScale = Vector3.one;
+                roadMapTitleText.text = fullScreen
+                    ? $"{RaceBootstrap.GetCourseTitle(CurrentCourseMode)}  •  [M] CLOSE"
+                    : "DRIFT RADAR  •  [M] FULL MAP";
+            }
+            else if (AbujaRealGisData.IsLoaded)
+            {
+                roadMapTitleText.text = fullScreen
+                    ? "ABUJA CITY GATE ↔ INT'L AIRPORT MAP  •  [M] CLOSE"
+                    : "GPS RADAR  •  [M] FULL MAP";
+            }
+            else
+            {
+                roadMapTitleText.text = fullScreen
+                    ? $"{RaceBootstrap.GetCourseTitle(CurrentCourseMode)}  •  [M] CLOSE"
+                    : "GPS RADAR  •  [M] FULL MAP";
+            }
+        }
+
+        if (roadMapCanvasRt != null)
+        {
+            roadMapCanvasRt.anchoredPosition = new Vector2(0f, -(headerH * 0.5f + 2f));
+            roadMapCanvasRt.sizeDelta = new Vector2(viewW, viewH);
+            roadMapCanvasRt.localScale = Vector3.one;
+        }
+
+        UpdateMapLayerTransform();
+    }
+
+    void UpdateMapLayerTransform()
+    {
+        if (roadMapStaticRect == null || roadMapDotsRect == null)
+            return;
+
+        float zoom = GetActiveMapZoom(isFullScreenMap);
+        float baseW = ActiveMapWidthPx;
+        float baseH = ActiveMapHeightPx;
+        roadMapStaticRect.anchorMin = new Vector2(0.5f, 0.5f);
+        roadMapStaticRect.anchorMax = new Vector2(0.5f, 0.5f);
+        roadMapStaticRect.pivot = new Vector2(0.5f, 0.5f);
+        roadMapStaticRect.sizeDelta = new Vector2(baseW, baseH);
+        roadMapStaticRect.localScale = new Vector3(zoom, zoom, 1f);
+
+        roadMapDotsRect.anchorMin = new Vector2(0.5f, 0.5f);
+        roadMapDotsRect.anchorMax = new Vector2(0.5f, 0.5f);
+        roadMapDotsRect.pivot = new Vector2(0.5f, 0.5f);
+        roadMapDotsRect.sizeDelta = new Vector2(baseW, baseH);
+        roadMapDotsRect.localScale = new Vector3(zoom, zoom, 1f);
+
+        Vector2 panOffset = Vector2.zero;
+        if (!isFullScreenMap && CurrentCourseMode != RaceBootstrap.RaceCourseMode.LifeCampRoundaboutDrift && player != null)
+        {
+            Vector2 pNative = WorldToMapPosition(player.transform.position.x, player.transform.position.z);
+            panOffset = -pNative * zoom;
+        }
+        roadMapStaticRect.anchoredPosition = panOffset;
+        roadMapDotsRect.anchoredPosition = panOffset;
+
+        float invZoom = Mathf.Clamp(1.0f / Mathf.Max(0.2f, zoom), 0.45f, 2.8f);
+        if (playerMapDot != null)
+            playerMapDot.localScale = new Vector3(invZoom, invZoom, 1f);
+        if (rivalMapDots != null)
+        {
+            for (int i = 0; i < rivalMapDots.Length; i++)
+            {
+                if (rivalMapDots[i] != null)
+                    rivalMapDots[i].localScale = new Vector3(invZoom, invZoom, 1f);
             }
         }
     }
@@ -1768,30 +1861,30 @@ public class RaceProgressTracker : MonoBehaviour
         float mapW = ActiveMapWidthPx;
         float mapH = ActiveMapHeightPx;
 
-        // Outer frame panel (top-right corner of screen, or centered when full-screen)
+        // Obsidian outer frame panel (top-right corner radar, or centered crisp 1:1 full-screen overview)
         GameObject panelObj = new GameObject("AbujaRoadMapPanel", typeof(RectTransform), typeof(Image));
         panelObj.transform.SetParent(canvasTransform, false);
         Image panelImg = panelObj.GetComponent<Image>();
-        panelImg.color = new Color(0.02f, 0.06f, 0.10f, 0.94f);
+        panelImg.color = new Color(0.03f, 0.05f, 0.09f, 0.94f);
         panelImg.raycastTarget = false;
 
         roadMapPanelRt = panelObj.GetComponent<RectTransform>();
         roadMapPanelRt.anchorMin = new Vector2(1f, 1f);
         roadMapPanelRt.anchorMax = new Vector2(1f, 1f);
         roadMapPanelRt.pivot = new Vector2(1f, 1f);
-        roadMapPanelRt.anchoredPosition = new Vector2(-28f, -24f);
-        roadMapPanelRt.sizeDelta = new Vector2(mapW + 20f, mapH + 54f);
+        roadMapPanelRt.anchoredPosition = new Vector2(-24f, -24f);
+        roadMapPanelRt.sizeDelta = new Vector2(356f, 276f);
 
-        // Top header bar
-        CreateMapRect(roadMapPanelRt, "HeaderBG", new Vector2(0f, mapH * 0.5f + 14f), new Vector2(mapW + 12f, 32f), new Color(0.01f, 0.38f, 0.20f, 0.95f));
-        string mapTitle = $"{RaceBootstrap.GetCourseTitle(CurrentCourseMode)} • GPS [M]";
-        CreateMapLabel(roadMapPanelRt, font, mapTitle, new Vector2(0f, mapH * 0.5f + 14f), new Vector2(mapW, 30f), 12, new Color(0.85f, 1f, 0.92f), FontStyle.Bold);
+        // Top header bar with emerald accent stripe
+        roadMapHeaderBgRt = CreateMapRect(roadMapPanelRt, "HeaderBG", Vector2.zero, new Vector2(344f, 28f), new Color(0.05f, 0.09f, 0.14f, 0.96f));
+        roadMapAccentRt = CreateMapRect(roadMapPanelRt, "HeaderAccent", Vector2.zero, new Vector2(344f, 3f), new Color(0.0f, 0.86f, 0.52f, 1f));
+        roadMapTitleText = CreateMapLabel(roadMapPanelRt, font, "GPS RADAR  •  [M] FULL MAP", Vector2.zero, new Vector2(332f, 26f), 10, new Color(0.86f, 0.99f, 0.93f), FontStyle.Bold);
 
-        // Inner map canvas area
-        GameObject mapAreaObj = new GameObject("MapCanvasArea", typeof(RectTransform), typeof(Image));
+        // Inner map canvas area with RectMask2D so zoomed radar cleanly clips at frame edge
+        GameObject mapAreaObj = new GameObject("MapCanvasArea", typeof(RectTransform), typeof(Image), typeof(RectMask2D));
         mapAreaObj.transform.SetParent(roadMapPanelRt, false);
         Image mapAreaImg = mapAreaObj.GetComponent<Image>();
-        mapAreaImg.color = new Color(0.04f, 0.08f, 0.07f, 0.95f);
+        mapAreaImg.color = new Color(0.04f, 0.07f, 0.09f, 0.98f);
         mapAreaImg.raycastTarget = false;
 
         roadMapContentRect = mapAreaObj.GetComponent<RectTransform>();
@@ -1799,29 +1892,31 @@ public class RaceProgressTracker : MonoBehaviour
         roadMapContentRect.anchorMin = new Vector2(0.5f, 0.5f);
         roadMapContentRect.anchorMax = new Vector2(0.5f, 0.5f);
         roadMapContentRect.pivot = new Vector2(0.5f, 0.5f);
-        roadMapContentRect.anchoredPosition = new Vector2(0f, -16f);
-        roadMapContentRect.sizeDelta = new Vector2(mapW, mapH);
+        roadMapContentRect.anchoredPosition = new Vector2(0f, -15f);
+        roadMapContentRect.sizeDelta = new Vector2(340f, 230f);
 
-        GameObject staticLayerObj = new GameObject("MapStaticLayer", typeof(RectTransform), typeof(Canvas));
+        GameObject staticLayerObj = new GameObject("MapStaticLayer", typeof(RectTransform));
         staticLayerObj.transform.SetParent(roadMapContentRect, false);
         roadMapStaticRect = staticLayerObj.GetComponent<RectTransform>();
-        roadMapStaticRect.anchorMin = Vector2.zero;
-        roadMapStaticRect.anchorMax = Vector2.one;
-        roadMapStaticRect.offsetMin = Vector2.zero;
-        roadMapStaticRect.offsetMax = Vector2.zero;
+        roadMapStaticRect.anchorMin = new Vector2(0.5f, 0.5f);
+        roadMapStaticRect.anchorMax = new Vector2(0.5f, 0.5f);
+        roadMapStaticRect.pivot = new Vector2(0.5f, 0.5f);
+        roadMapStaticRect.anchoredPosition = Vector2.zero;
+        roadMapStaticRect.sizeDelta = new Vector2(mapW, mapH);
 
-        GameObject dotsLayerObj = new GameObject("MapDynamicDotsLayer", typeof(RectTransform), typeof(Canvas));
+        GameObject dotsLayerObj = new GameObject("MapDynamicDotsLayer", typeof(RectTransform));
         dotsLayerObj.transform.SetParent(roadMapContentRect, false);
         roadMapDotsRect = dotsLayerObj.GetComponent<RectTransform>();
-        roadMapDotsRect.anchorMin = Vector2.zero;
-        roadMapDotsRect.anchorMax = Vector2.one;
-        roadMapDotsRect.offsetMin = Vector2.zero;
-        roadMapDotsRect.offsetMax = Vector2.zero;
+        roadMapDotsRect.anchorMin = new Vector2(0.5f, 0.5f);
+        roadMapDotsRect.anchorMax = new Vector2(0.5f, 0.5f);
+        roadMapDotsRect.pivot = new Vector2(0.5f, 0.5f);
+        roadMapDotsRect.anchoredPosition = Vector2.zero;
+        roadMapDotsRect.sizeDelta = new Vector2(mapW, mapH);
 
         if (CurrentCourseMode == RaceBootstrap.RaceCourseMode.LifeCampRoundaboutDrift)
         {
             Vector3 center = RaceBootstrap.LifeCampLoopCenter;
-            DrawWorldRoadOnMap("LifeCamp_Map_CentralPlot", center.x, center.z, 330f, 250f, new Color(0.48f, 0.29f, 0.15f, 0.85f));
+            DrawWorldRoadOnMap("LifeCamp_Map_CentralPlot", center.x, center.z, 330f, 250f, new Color(0.10f, 0.36f, 0.18f, 0.90f));
             Vector3[] route = RaceBootstrap.LifeCampDriftWaypoints;
             for (int i = 1; i < route.Length; i++)
             {
@@ -1912,7 +2007,8 @@ public class RaceProgressTracker : MonoBehaviour
                         lm.id == "Banex" ? "BANEX" :
                         lm.id == "WTC" ? "CBD / WTC" :
                         lm.id == "AsoRock" ? "ASO ROCK" :
-                        lm.id == "AirportRoundabout" ? "AIRPORT U-TURN" :
+                        lm.id == "AirportRoundabout" ? "AIRPORT TERMINAL" :
+                        lm.id == "BillClintonJunction" ? "BILL CLINTON JN" :
                         lm.id == "AirportTower" ? "INT'L AIRPORT" :
                         lm.id == "CentenaryCity" ? "CENTENARY" :
                         lm.id == "TrademoreHub" ? "VON / TRADEMORE" :
@@ -1921,9 +2017,11 @@ public class RaceProgressTracker : MonoBehaviour
                         lm.id == "KukwabaBridge" ? "KUKWABA" : null;
                     if (!string.IsNullOrEmpty(shortTag))
                     {
-                        Color tagCol = (lm.id == "NationalMosque" || lm.id == "CityGate" || lm.id == "AirportRoundabout") ? new Color(1f, 0.88f, 0.25f) : Color.white;
-                        float zOff = (lm.id == "AirportRoundabout" || lm.id == "AirportTower") ? 280f : 220f;
-                        CreateWorldLabelOnMap(font, shortTag, lm.x, lm.z + zOff, 7, tagCol);
+                        Color tagCol = (lm.id == "NationalMosque" || lm.id == "CityGate" || lm.id == "AirportRoundabout" || lm.id == "BillClintonJunction") ? new Color(1f, 0.88f, 0.25f) : Color.white;
+                        float zOff = lm.id == "NationalStadium" ? 310f :
+                            lm.id == "CityGate" ? -310f :
+                            (lm.id == "AirportRoundabout" || lm.id == "AirportTower") ? 360f : 260f;
+                        CreateWorldLabelOnMap(font, shortTag, lm.x, lm.z + zOff, 10, tagCol);
                     }
                 }
             }
@@ -2035,6 +2133,8 @@ public class RaceProgressTracker : MonoBehaviour
                 }
             }
         }
+
+        UpdateMapLayerTransform();
     }
 
     Vector2 WorldToMapPosition(float worldX, float worldZ)
@@ -2109,7 +2209,7 @@ public class RaceProgressTracker : MonoBehaviour
 
     Text CreateMapLabel(RectTransform parent, Font font, string content, Vector2 anchoredPos, Vector2 size, int fontSize, Color color, FontStyle style)
     {
-        GameObject go = new GameObject("Label", typeof(RectTransform), typeof(Text));
+        GameObject go = new GameObject("Label", typeof(RectTransform), typeof(Text), typeof(Shadow));
         go.transform.SetParent(parent, false);
         Text txt = go.GetComponent<Text>();
         txt.font = font;
@@ -2121,6 +2221,10 @@ public class RaceProgressTracker : MonoBehaviour
         txt.horizontalOverflow = HorizontalWrapMode.Overflow;
         txt.verticalOverflow = VerticalWrapMode.Overflow;
         txt.raycastTarget = false;
+
+        Shadow shadow = go.GetComponent<Shadow>();
+        shadow.effectColor = new Color(0f, 0f, 0f, 0.92f);
+        shadow.effectDistance = new Vector2(1f, -1f);
 
         RectTransform rt = go.GetComponent<RectTransform>();
         rt.anchorMin = new Vector2(0.5f, 0.5f);

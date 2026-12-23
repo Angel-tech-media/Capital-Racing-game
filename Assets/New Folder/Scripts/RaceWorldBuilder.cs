@@ -423,7 +423,7 @@ public static class RaceWorldBuilder
             return;
 
         GameObject existingRoot = GameObject.Find("AbujaCentralArea_Runtime");
-        if (existingRoot != null && existingRoot.transform.Find("OSM_Abuja_AirportGIS_V23_Flag") != null)
+        if (existingRoot != null && existingRoot.transform.Find("OSM_Abuja_AirportGIS_V24_Flag") != null)
         {
             cachedRuntimeRoot = existingRoot;
             if (!worldCleaned)
@@ -440,7 +440,7 @@ public static class RaceWorldBuilder
         GameObject[] allObjects = Object.FindObjectsByType<GameObject>(FindObjectsSortMode.None);
         foreach (GameObject go in allObjects)
         {
-            if (go != null && go.name == "AbujaCentralArea_Runtime" && go.transform.Find("OSM_Abuja_AirportGIS_V23_Flag") == null)
+            if (go != null && go.name == "AbujaCentralArea_Runtime" && go.transform.Find("OSM_Abuja_AirportGIS_V24_Flag") == null)
             {
                 go.SetActive(false);
                 Object.Destroy(go);
@@ -466,7 +466,7 @@ public static class RaceWorldBuilder
         DisableLegacySceneRoadObstacles();
 
         GameObject existing = GameObject.Find("AbujaCentralArea_Runtime");
-        if (existing != null && existing.transform.Find("OSM_Abuja_AirportGIS_V23_Flag") != null)
+        if (existing != null && existing.transform.Find("OSM_Abuja_AirportGIS_V24_Flag") != null)
         {
             cachedRuntimeRoot = existing;
             return;
@@ -479,7 +479,7 @@ public static class RaceWorldBuilder
 
         GameObject root = new GameObject("AbujaCentralArea_Runtime");
         cachedRuntimeRoot = root;
-        GameObject markerFlag = new GameObject("OSM_Abuja_AirportGIS_V23_Flag");
+        GameObject markerFlag = new GameObject("OSM_Abuja_AirportGIS_V24_Flag");
         markerFlag.transform.SetParent(root.transform);
         GameObject legacyFlag = new GameObject("PaintedRoadMarkerFlag");
         legacyFlag.transform.SetParent(root.transform);
@@ -2252,7 +2252,8 @@ public static class RaceWorldBuilder
         float radiusX = RaceBootstrap.LifeCampLoopRadiusX;
         float radiusZ = RaceBootstrap.LifeCampLoopRadiusZ;
 
-        CreateVisualCube(root, "LifeCamp_Central_Undeveloped_Plot", center + Vector3.up * 0.025f, new Vector3(330f, 0.10f, 250f), Quaternion.identity, rockMat);
+        CreatePrimitiveShape(root, PrimitiveType.Cylinder, "LifeCamp_Central_CurbRim", center + Vector3.up * 0.04f, new Vector3(386f, 0.12f, 306f), Quaternion.identity, highwayConcreteShoulderMat != null ? highwayConcreteShoulderMat : flyoverConcreteMat, false);
+        CreatePrimitiveShape(root, PrimitiveType.Cylinder, "LifeCamp_Central_LawnOval", center + Vector3.up * 0.08f, new Vector3(376f, 0.12f, 296f), Quaternion.identity, medianMat, false);
 
         for (int i = 0; i < segments; i++)
         {
