@@ -423,7 +423,7 @@ public static class RaceWorldBuilder
             return;
 
         GameObject existingRoot = GameObject.Find("AbujaCentralArea_Runtime");
-        if (existingRoot != null && existingRoot.transform.Find("OSM_Abuja_AirportGIS_V24_Flag") != null)
+        if (existingRoot != null && existingRoot.transform.Find("OSM_Abuja_AirportGIS_V25_Flag") != null)
         {
             cachedRuntimeRoot = existingRoot;
             if (!worldCleaned)
@@ -440,7 +440,7 @@ public static class RaceWorldBuilder
         GameObject[] allObjects = Object.FindObjectsByType<GameObject>(FindObjectsSortMode.None);
         foreach (GameObject go in allObjects)
         {
-            if (go != null && go.name == "AbujaCentralArea_Runtime" && go.transform.Find("OSM_Abuja_AirportGIS_V24_Flag") == null)
+            if (go != null && go.name == "AbujaCentralArea_Runtime" && go.transform.Find("OSM_Abuja_AirportGIS_V25_Flag") == null)
             {
                 go.SetActive(false);
                 Object.Destroy(go);
@@ -466,7 +466,7 @@ public static class RaceWorldBuilder
         DisableLegacySceneRoadObstacles();
 
         GameObject existing = GameObject.Find("AbujaCentralArea_Runtime");
-        if (existing != null && existing.transform.Find("OSM_Abuja_AirportGIS_V24_Flag") != null)
+        if (existing != null && existing.transform.Find("OSM_Abuja_AirportGIS_V25_Flag") != null)
         {
             cachedRuntimeRoot = existing;
             return;
@@ -479,7 +479,7 @@ public static class RaceWorldBuilder
 
         GameObject root = new GameObject("AbujaCentralArea_Runtime");
         cachedRuntimeRoot = root;
-        GameObject markerFlag = new GameObject("OSM_Abuja_AirportGIS_V24_Flag");
+        GameObject markerFlag = new GameObject("OSM_Abuja_AirportGIS_V25_Flag");
         markerFlag.transform.SetParent(root.transform);
         GameObject legacyFlag = new GameObject("PaintedRoadMarkerFlag");
         legacyFlag.transform.SetParent(root.transform);
@@ -744,8 +744,9 @@ public static class RaceWorldBuilder
             }
         }
 
-        float innerCarveR = IsAirportCorridorMode ? 48f : (AbujaRealGisData.IsLoaded ? 48f : 28f);
-        float outerBlendR = IsAirportCorridorMode ? 115f : (AbujaRealGisData.IsLoaded ? 115f : 64f);
+        bool compactGis = AbujaRealGisData.IsLoaded && (maxX - minX) < 10000f;
+        float innerCarveR = compactGis ? 22f : (AbujaRealGisData.IsLoaded ? 48f : 28f);
+        float outerBlendR = compactGis ? 56f : (AbujaRealGisData.IsLoaded ? 115f : 64f);
         float outerBlendSq = outerBlendR * outerBlendR;
         bool hasJabiPoly = AbujaRealGisData.IsLoaded && AbujaRealGisData.Data.jabiPolyX != null && AbujaRealGisData.Data.jabiPolyX.Length >= 3;
         float lakeCutoffY = hasJabiPoly ? (AbujaRealGisData.Data.jabiWaterY - 0.4f) : -9999f;
@@ -806,7 +807,7 @@ public static class RaceWorldBuilder
                 // Subtle 1.28x vertical relief on elevated flanking Abuja ridges outside the road corridor
                 if (!nearRoad && h > lakeCutoffY && IsAirportCorridorMode)
                 {
-                    const float valleyRef = -65f;
+                    float valleyRef = compactGis ? -24f : -65f;
                     if (h > valleyRef)
                     {
                         h = valleyRef + (h - valleyRef) * 1.28f;
