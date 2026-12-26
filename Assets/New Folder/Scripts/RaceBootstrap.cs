@@ -342,6 +342,7 @@ public class RaceBootstrap : MonoBehaviour
 
         AbujaBillboardAdManager.EnsureInstance();
         AsphaltPostProcessManager.EnsureInstance();
+        AbujaRush.Rendering.AbujaRenderingManager.EnsureInstance();
 
         // Build the full Abuja Grand Circuit world
         RaceWorldBuilder.Build();

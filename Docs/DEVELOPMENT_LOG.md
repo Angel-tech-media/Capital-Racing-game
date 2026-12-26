@@ -24,3 +24,35 @@
     - `ApplyVehicleProfile`: `before=46`, `aso=52`, `zumaRestored=46`.
     - `CameraFollow`: `CameraModesCycle=0->1->2->0` (`Chase -> Cockpit -> Hood -> Chase`).
     - 0 new runtime/script console errors during Play Mode (`groundTruth.consoleErrors: 0`). Non-blocking warnings: `RaceWorldBuilder` skipping road-overlapping stadium segments and Unity AI Toolkit Account API timeout.
+
+## Stage 2: Visual Rendering (The 12 URP Golden-Hour Post-Rain Rendering Techniques)
+- **Date**: 2026-12-26
+- **Engine Target**: Unity `6000.3.26f1` (URP `17.3.0`). Active Editor build target is `Android` (`Mobile_RPAsset` / `Mobile_Renderer`), so both **PC and Mobile** URP assets/renderers were configured cleanly.
+- **Custom URP 17.3 HLSL Shaders Created (`Assets/Shaders/`)**:
+  - `AbujaWetAsphalt.shader` (`Abuja/WetAsphalt`) — procedural bitumen wear/cracks, organic puddle masking, wet albedo darkening, raindrop ripple normals, Schlick Fresnel + planar reflection blending, rougher lane paint protection.
+  - `AbujaFoliageTranslucency.shader` (`Abuja/FoliageTranslucency`) — double-sided alpha-cutout palm/acacia/flag shader with wind sway, backlit subsurface translucency approximation, grazing Fresnel rim, and alpha-clipped `ShadowCaster`.
+  - `AbujaWaterCaustics.shader` (`Abuja/WaterCaustics`) — depth-aware transparent lake/fountain water (`DeclareDepthTexture`), animated dual-layer Voronoi caustics with RGB dispersion, shoreline foam, planar reflection + golden sun glitter.
+  - `AbujaCarPaintFresnel.shader` (`Abuja/CarPaintFresnel`) — automotive clearcoat + metallic micro-flake sparkle + probe/skybox reflections + restrained golden-hour Fresnel rim.
+  - `AbujaAsoRock.shader` (`Abuja/AsoRock`) — granite strata & fissure procedural noise, lower-slope red laterite dust blend, normal perturbation, and warm Fresnel edge rim.
+  - `AbujaVolumetricFog.shader` (`Abuja/VolumetricFog`) — fullscreen Render Graph height-stratified Harmattan dust/haze with 6-step integration and Henyey-Greenstein Mie sun scattering.
+- **Modular Rendering Scripts Created (`Assets/Scripts/Rendering/` & `Assets/Editor/`)**:
+  - `Stage2VisualResources.cs` + `Assets/Resources/Stage2VisualResources.asset` — caches all 7 custom shader references so builds never strip them.
+  - `AbujaVolumetricFogFeature.cs` — URP 17.3 Render Graph `ScriptableRendererFeature` (`AddBlitPass` color copy + `AddRasterRenderPass` with `static` render func, `BeforeRenderingPostProcessing`).
+  - `AbujaPlanarReflection.cs` — Householder + oblique near-clip planar reflection camera (`RenderPipeline.SubmitRenderRequest` with `SingleCameraRequest`, no obsolete `RenderSingleCamera`, shadow/post-process disabled, dynamic road/Jabi Lake plane tracking, `256` mobile / `512` PC).
+  - `AbujaRenderingManager.cs` — central runtime controller for all 12 techniques, `WeatherState` (`Dry`, `PostRainWet`, `LightRain`), camera-following rain `ParticleSystem`, `[R]` weather cycle hotkey, and `[F8]` live IMGUI inspector with FPS/ms readout & ALL ON / ALL OFF toggles.
+  - `AbujaStage2SetupTool.cs` — Editor menus under `Abuja Rush/Stage 2/` configuring both `PC_RPAsset`/`PC_Renderer` (`SSAO` tuned + `AbujaVolumetricFogFeature`) and `Mobile_RPAsset`/`Mobile_Renderer` (`DepthTex`, `OpaqueTex`, `HDR`, `SoftShadows`, `AbujaVolumetricFogFeature`).
+- **Existing Scripts Refined (Serialized Fields Preserved)**:
+  - `RaceWorldBuilder.cs` — wired `WetAsphalt`, `FoliageTranslucency` (palms/acacias/flag), `WaterCaustics`, `AsoRock`, added procedural `LateriteShoulder` & `FlyoverConcrete` normal-mapped materials, normal maps on striped kerbs, and explicit `ShadowCastingMode.On` on batched roadside palms.
+  - `SupercarMeshBuilder.cs` — wired `CarPaintFresnel` on paint/canopy/rims, diagonal carbon-fiber weave albedo+normal map, and soft radial `UnderbodyContactAO` quad.
+  - `AbujaAtmosphereManager.cs` — pushed per-time-of-day Harmattan volumetric fog globals (`_AbujaFogColor`, `_AbujaFogSunColor`, `_AbujaFogDensity`, `_AbujaFogHeightFalloff`, `_AbujaFogSunDir`, `_AbujaFogAnisotropy`).
+  - `AsphaltPostProcessManager.cs` — added `DepthOfField`, `SetBloomEnabled`, `SetAcesTonemappingEnabled`, refined golden-hour ACES grading & split toning, explicit Volume layer 0 mask.
+  - `PlayerCarController.cs` — defaulted startup to Golden Hour (`currentTimeOfDayIndex = 1`).
+  - `RaceBootstrap.cs` — initialized `AbujaRush.Rendering.AbujaRenderingManager.EnsureInstance()`.
+- **Verification (Unity `6000.3.26f1` Live Play Mode)**:
+  - **Compilation & Audit**: 0 compile errors, 0 warnings; `[Stage2 Audit] Summary: 7/7 custom shaders ready.`
+  - **URP Pipeline Flags**: `URP_HDR=True`, `DepthTex=True`, `OpaqueTex=True`, `CamPostProcess=True`, `CamVolMask=1`, `VolComponents=9`, `HasACES=True`, `HasBloom=True`, `HasMotionBlur=True`, `HasDoF=True`, `HasSplitToning=True`.
+  - **Scene Shader Bindings**: `SkyboxShader=Abuja/AtmosphericSky`, `RoadShader=Abuja/WetAsphalt`, `PalmFrondShader=Abuja/FoliageTranslucency`, `CarChassisShader=Abuja/CarPaintFresnel`, `UnderbodyContactAO=True`, `PlanarTex=AbujaPlanarReflectionRT (256x256)` (`QualityLevel 0: Mobile`).
+  - **Interactive Controls**: `TechniqueTogglesVerified=12/12`, `AllOffFogZero=True`, `AllOnFogOne=True`, `WeatherCycle=LightRain->Dry->PostRainWet`, startup `PlayerTOD=1` (Golden Hour) + `Weather=PostRainWet (0.78)`.
+  - **Performance**: `AvgFPS=35.0–36.5` (`~27–29 ms`) inside Editor Play Mode on active `Mobile_RPAsset` + live planar reflections + volumetric fog.
+  - **Before/After Visual Captures**: Captured `stage2_before_baseline.png` (ALL OFF + Dry) vs `stage2_after_golden_hour.png` (ALL ON + PostRainWet) directly from Play Mode into scratch and inspected both PNGs — zero pink/magenta shaders, zero black screen, clear visual upgrade (golden sky reflection on wet tarmac, warm Fresnel rims on supercar roofline/canopy glass, real soft directional shadow across concrete wall with panel seams, rich dusk sky).
+  - **Console Errors**: **0** new runtime/shader/script errors (`groundTruth.consoleErrors: 0`). `SampleScene.unity` remains `isDirty: false`.

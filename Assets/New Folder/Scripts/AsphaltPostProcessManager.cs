@@ -8,6 +8,7 @@ public class AsphaltPostProcessManager : MonoBehaviour
 
     private Volume globalVolume;
     private VolumeProfile runtimeProfile;
+    private Tonemapping tonemapping;
     private Bloom bloom;
     private ChromaticAberration chromaticAberration;
     private Vignette vignette;
@@ -15,6 +16,9 @@ public class AsphaltPostProcessManager : MonoBehaviour
     private WhiteBalance whiteBalance;
     private SplitToning splitToning;
     private MotionBlur motionBlur;
+    private DepthOfField depthOfField;
+    private bool bloomEnabled = true;
+    private bool acesEnabled = true;
 
     private PlayerCarController player;
     private float impactPulse;
@@ -62,6 +66,7 @@ public class AsphaltPostProcessManager : MonoBehaviour
             camData.renderPostProcessing = true;
             camData.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
             camData.antialiasingQuality = Application.isMobilePlatform ? AntialiasingQuality.Low : AntialiasingQuality.High;
+            camData.volumeLayerMask |= (1 << 0);
         }
 
         if (globalVolume != null && runtimeProfile != null)
@@ -71,6 +76,7 @@ public class AsphaltPostProcessManager : MonoBehaviour
         if (volObj == null)
             volObj = new GameObject("AsphaltPostProcessVolume");
 
+        volObj.layer = 0;
         volObj.transform.SetParent(transform, false);
         globalVolume = volObj.GetComponent<Volume>();
         if (globalVolume == null)
@@ -83,14 +89,15 @@ public class AsphaltPostProcessManager : MonoBehaviour
         runtimeProfile = ScriptableObject.CreateInstance<VolumeProfile>();
         globalVolume.profile = runtimeProfile;
 
-        Tonemapping tm = runtimeProfile.Add<Tonemapping>(true);
-        tm.mode.Override(TonemappingMode.ACES);
+        tonemapping = runtimeProfile.Add<Tonemapping>(true);
+        tonemapping.mode.Override(acesEnabled ? TonemappingMode.ACES : TonemappingMode.None);
 
         bloom = runtimeProfile.Add<Bloom>(true);
-        bloom.threshold.Override(1.02f);
+        bloom.threshold.Override(0.98f);
         bloom.intensity.Override(0.58f);
-        bloom.scatter.Override(0.68f);
+        bloom.scatter.Override(0.70f);
         bloom.highQualityFiltering.Override(!Application.isMobilePlatform);
+        bloom.active = bloomEnabled;
 
         vignette = runtimeProfile.Add<Vignette>(true);
         vignette.intensity.Override(0.18f);
@@ -101,23 +108,49 @@ public class AsphaltPostProcessManager : MonoBehaviour
         chromaticAberration.intensity.Override(0.02f);
 
         colorAdjustments = runtimeProfile.Add<ColorAdjustments>(true);
-        colorAdjustments.postExposure.Override(0.10f);
-        colorAdjustments.contrast.Override(12f);
-        colorAdjustments.saturation.Override(14f);
+        colorAdjustments.postExposure.Override(0.12f);
+        colorAdjustments.contrast.Override(10f);
+        colorAdjustments.saturation.Override(11f);
 
         whiteBalance = runtimeProfile.Add<WhiteBalance>(true);
         whiteBalance.temperature.Override(12f);
         whiteBalance.tint.Override(0f);
 
         splitToning = runtimeProfile.Add<SplitToning>(true);
-        splitToning.shadows.Override(new Color(0.365f, 0.486f, 0.651f, 1f));   // Cool shadow #5D7CA6
-        splitToning.highlights.Override(new Color(1.0f, 0.824f, 0.627f, 1f));  // Warm highlight #FFD2A0
-        splitToning.balance.Override(-10f);
+        splitToning.shadows.Override(new Color(0.32f, 0.42f, 0.62f, 1f));     // Cool rain-shadow indigo
+        splitToning.highlights.Override(new Color(1.0f, 0.84f, 0.64f, 1f));    // Golden-hour warm highlight
+        splitToning.balance.Override(-12f);
 
         motionBlur = runtimeProfile.Add<MotionBlur>(true);
         motionBlur.quality.Override(MotionBlurQuality.Medium);
         motionBlur.intensity.Override(0f);
         motionBlur.clamp.Override(0.05f);
+
+        depthOfField = runtimeProfile.Add<DepthOfField>(true);
+        depthOfField.mode.Override(DepthOfFieldMode.Gaussian);
+        depthOfField.gaussianStart.Override(35f);
+        depthOfField.gaussianEnd.Override(140f);
+        depthOfField.gaussianMaxRadius.Override(1.0f);
+        depthOfField.active = false;
+    }
+
+    public void SetBloomEnabled(bool enabled)
+    {
+        bloomEnabled = enabled;
+        if (bloom != null) bloom.active = enabled;
+    }
+
+    public void SetAcesTonemappingEnabled(bool enabled)
+    {
+        acesEnabled = enabled;
+        if (tonemapping != null)
+            tonemapping.mode.Override(enabled ? TonemappingMode.ACES : TonemappingMode.None);
+    }
+
+    public void SetCinematicDepthOfField(bool enabled)
+    {
+        if (depthOfField != null)
+            depthOfField.active = enabled;
     }
 
     public void PulseImpact(float strength = 0.65f)

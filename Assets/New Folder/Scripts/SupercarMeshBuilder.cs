@@ -75,17 +75,13 @@ public static class SupercarMeshBuilder
         bodyRoot.transform.localRotation = Quaternion.identity;
         bodyRoot.transform.localScale = Vector3.one;
 
-        Material paintMat = CreateMaterial(bodyColor, Color.black, 0.92f, 0.78f);
-        if (paintMat.HasProperty("_ClearCoat")) paintMat.SetFloat("_ClearCoat", 1f);
-        if (paintMat.HasProperty("_ClearCoatMask")) paintMat.SetFloat("_ClearCoatMask", 0.88f);
-        if (paintMat.HasProperty("_ClearCoatSmoothness")) paintMat.SetFloat("_ClearCoatSmoothness", 0.96f);
-        paintMat.EnableKeyword("_CLEARCOAT");
-        Material carbonMat = CreateMaterial(new Color(0.08f, 0.09f, 0.11f), Color.black, 0.72f, 0.45f);
-        Material canopyGlassMat = CreateMaterial(new Color(0.03f, 0.06f, 0.11f), new Color(0.01f, 0.04f, 0.09f), 0.99f, 0.94f);
+        Material paintMat = CreateCarPaintMaterial(bodyColor, Color.black, 0.92f, 0.78f, 0.88f, 0.96f, 0.42f);
+        Material carbonMat = CreateCarbonWeaveMaterial();
+        Material canopyGlassMat = CreateCarPaintMaterial(new Color(0.03f, 0.06f, 0.11f), new Color(0.01f, 0.04f, 0.09f), 0.98f, 0.35f, 0.95f, 0.99f, 0.55f);
         Material stripeMat = CreateMaterial(stripeColor, stripeColor * 0.12f, 0.90f, 0.80f);
         Material drlHeadlightMat = CreateMaterial(new Color(0.82f, 0.98f, 1f), new Color(1.8f, 3.2f, 4.0f), 0.96f, 0.2f);
         Material taillightMat = CreateMaterial(new Color(1f, 0.08f, 0.12f), new Color(3.6f, 0.18f, 0.22f), 0.96f, 0.2f);
-        Material rimMat = CreateMaterial(new Color(0.88f, 0.78f, 0.34f), Color.black, 0.94f, 0.92f);
+        Material rimMat = CreateCarPaintMaterial(new Color(0.88f, 0.80f, 0.38f), Color.black, 0.94f, 0.95f, 0.65f, 0.96f, 0.45f);
         Material brakeDiscMat = CreateMaterial(new Color(0.55f, 0.57f, 0.60f), Color.black, 0.82f, 0.88f);
         Material caliperMat = CreateMaterial(new Color(0.92f, 0.12f, 0.12f), Color.black, 0.68f, 0.35f);
         Material exhaustFlameMat = CreateMaterial(new Color(0.12f, 0.88f, 1f, 0.95f), new Color(0.4f, 2.4f, 3.8f), 0.95f, 0.1f);
@@ -134,6 +130,7 @@ public static class SupercarMeshBuilder
         CreatePrimitiveVisual(bodyRoot.transform, "AeroSkirtL", PrimitiveType.Cube, new Vector3(-0.98f, -0.24f, 0f), new Vector3(0.10f, 0.09f, 2.55f), Quaternion.identity, carbonMat);
         CreatePrimitiveVisual(bodyRoot.transform, "AeroSkirtR", PrimitiveType.Cube, new Vector3(0.98f, -0.24f, 0f), new Vector3(0.10f, 0.09f, 2.55f), Quaternion.identity, carbonMat);
         CreatePrimitiveVisual(bodyRoot.transform, "RearDiffuser", PrimitiveType.Cube, new Vector3(0f, -0.21f, -2.08f), new Vector3(1.76f, 0.16f, 0.34f), Quaternion.Euler(-12f, 0f, 0f), carbonMat);
+        BuildUnderbodyContactAO(bodyRoot.transform);
 
         // 5. Rear GT Carbon Wing & Endplates
         CreatePrimitiveVisual(bodyRoot.transform, "SpoilerStrutL", PrimitiveType.Cube, new Vector3(-0.52f, 0.50f, -1.86f), new Vector3(0.06f, 0.38f, 0.22f), Quaternion.Euler(-12f, 0f, 0f), carbonMat);
@@ -734,6 +731,125 @@ public static class SupercarMeshBuilder
         psr.shadowCastingMode = ShadowCastingMode.Off;
         ps.Stop();
         return ps;
+    }
+
+    static Material CreateCarPaintMaterial(Color baseColor, Color emissionColor, float smoothness, float metallic, float clearCoat, float clearCoatSmooth, float rimStrength)
+    {
+        Shader shader = Shader.Find("Abuja/CarPaintFresnel");
+        if (shader == null || !shader.isSupported)
+        {
+            Material fallback = CreateMaterial(baseColor, emissionColor, smoothness, metallic);
+            if (clearCoat > 0.01f && fallback.HasProperty("_ClearCoat"))
+            {
+                fallback.SetFloat("_ClearCoat", 1f);
+                fallback.SetFloat("_ClearCoatMask", clearCoat);
+                fallback.SetFloat("_ClearCoatSmoothness", clearCoatSmooth);
+                fallback.EnableKeyword("_CLEARCOAT");
+            }
+            return fallback;
+        }
+        Material mat = new Material(shader);
+        mat.SetColor("_BaseColor", baseColor);
+        mat.SetFloat("_Smoothness", smoothness);
+        mat.SetFloat("_Metallic", metallic);
+        mat.SetFloat("_ClearCoatStrength", clearCoat);
+        mat.SetFloat("_ClearCoatSmoothness", clearCoatSmooth);
+        mat.SetColor("_RimColor", new Color(1.0f, 0.82f, 0.56f));
+        mat.SetFloat("_RimPower", 3.8f);
+        mat.SetFloat("_RimStrength", rimStrength);
+        if (emissionColor.maxColorComponent > 0.01f)
+            mat.SetColor("_EmissionColor", emissionColor);
+        return mat;
+    }
+
+    static Material CreateCarbonWeaveMaterial()
+    {
+        Material mat = CreateMaterial(new Color(0.09f, 0.10f, 0.12f), Color.black, 0.68f, 0.42f);
+        const int sz = 128;
+        Texture2D albedo = new Texture2D(sz, sz, TextureFormat.RGBA32, true);
+        Texture2D norm = new Texture2D(sz, sz, TextureFormat.RGBA32, true, true);
+        Color32[] aPix = new Color32[sz * sz];
+        Color32[] nPix = new Color32[sz * sz];
+        float[] h = new float[sz * sz];
+        for (int y = 0; y < sz; y++)
+        {
+            for (int x = 0; x < sz; x++)
+            {
+                int cell = ((x / 4) + (y / 4)) % 2;
+                float u = (x % 4) / 3f;
+                float v = (y % 4) / 3f;
+                float weave = cell == 0 ? Mathf.Sin(u * Mathf.PI) : Mathf.Sin(v * Mathf.PI);
+                float shade = 0.06f + weave * 0.08f;
+                byte b = (byte)Mathf.Clamp(Mathf.RoundToInt(shade * 255f), 0, 255);
+                aPix[y * sz + x] = new Color32(b, (byte)(b + 2), (byte)(b + 5), 255);
+                h[y * sz + x] = weave;
+            }
+        }
+        for (int y = 0; y < sz; y++)
+        {
+            int ym = (y - 1 + sz) % sz, yp = (y + 1) % sz;
+            for (int x = 0; x < sz; x++)
+            {
+                int xm = (x - 1 + sz) % sz, xp = (x + 1) % sz;
+                float dx = (h[y * sz + xp] - h[y * sz + xm]) * 1.6f;
+                float dy = (h[yp * sz + x] - h[ym * sz + x]) * 1.6f;
+                Vector3 n = new Vector3(-dx, -dy, 1f).normalized;
+                nPix[y * sz + x] = new Color32(
+                    (byte)Mathf.RoundToInt((n.x * 0.5f + 0.5f) * 255f),
+                    (byte)Mathf.RoundToInt((n.y * 0.5f + 0.5f) * 255f),
+                    (byte)Mathf.RoundToInt((n.z * 0.5f + 0.5f) * 255f), 255);
+            }
+        }
+        albedo.SetPixels32(aPix); albedo.Apply(true, false);
+        albedo.wrapMode = TextureWrapMode.Repeat;
+        norm.SetPixels32(nPix); norm.Apply(true, false);
+        norm.wrapMode = TextureWrapMode.Repeat;
+        if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", albedo);
+        mat.mainTexture = albedo;
+        mat.mainTextureScale = new Vector2(6f, 6f);
+        if (mat.HasProperty("_BumpMap")) mat.SetTexture("_BumpMap", norm);
+        if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", 0.55f);
+        mat.EnableKeyword("_NORMALMAP");
+        return mat;
+    }
+
+    static void BuildUnderbodyContactAO(Transform bodyRoot)
+    {
+        GameObject ao = GameObject.CreatePrimitive(PrimitiveType.Quad);
+        ao.name = "UnderbodyContactAO";
+        ao.transform.SetParent(bodyRoot, false);
+        ao.transform.localPosition = new Vector3(0f, -0.34f, 0f);
+        ao.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+        ao.transform.localScale = new Vector3(2.55f, 5.15f, 1f);
+        Collider c = ao.GetComponent<Collider>();
+        if (c != null) Object.Destroy(c);
+
+        const int sz = 64;
+        Texture2D tex = new Texture2D(sz, sz, TextureFormat.RGBA32, false);
+        Color32[] pix = new Color32[sz * sz];
+        for (int y = 0; y < sz; y++)
+        {
+            float vy = (y / (float)(sz - 1)) * 2f - 1f;
+            for (int x = 0; x < sz; x++)
+            {
+                float vx = (x / (float)(sz - 1)) * 2f - 1f;
+                float r = Mathf.Clamp01(Mathf.Sqrt(vx * vx * 1.15f + vy * vy * 0.95f));
+                float a = Mathf.Pow(1f - r, 1.85f) * 0.72f;
+                pix[y * sz + x] = new Color32(0, 0, 0, (byte)Mathf.RoundToInt(a * 255f));
+            }
+        }
+        tex.SetPixels32(pix);
+        tex.Apply();
+        tex.wrapMode = TextureWrapMode.Clamp;
+
+        Shader s = Shader.Find("Sprites/Default") ?? Shader.Find("Universal Render Pipeline/Unlit");
+        Material m = new Material(s) { name = "Runtime_UnderbodyContactAO" };
+        m.mainTexture = tex;
+        m.color = Color.white;
+        Renderer rdr = ao.GetComponent<Renderer>();
+        rdr.sharedMaterial = m;
+        rdr.shadowCastingMode = ShadowCastingMode.Off;
+        rdr.receiveShadows = false;
     }
 
     static Material CreateMaterial(Color baseColor, Color emissionColor, float smoothness, float metallic)

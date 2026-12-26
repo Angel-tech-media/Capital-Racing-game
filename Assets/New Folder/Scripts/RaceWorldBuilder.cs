@@ -650,7 +650,7 @@ public static class RaceWorldBuilder
         barrierMat = CreateMaterial("Runtime_Barrier", new Color(0.72f, 0.74f, 0.77f), 0.3f, 0.2f);
         barrierChevronMat = CreateChevronMaterial();
         medianMat = CreateMaterial("Runtime_MedianGreen", new Color(0.08f, 0.34f, 0.14f), 0.05f, 0.05f);
-        lateriteShoulderMat = CreateMaterial("Runtime_LateriteShoulder", new Color(0.52f, 0.27f, 0.16f), 0.15f, 0.02f);
+        lateriteShoulderMat = CreateLateriteShoulderMaterial();
 
         facadeMaterials.Clear();
         officeGlassMat = CreateBuildingFacadeMaterial("Runtime_OfficeGlass", new Color(0.16f, 0.24f, 0.34f), new Color(0.28f, 0.56f, 0.80f), new Color(1.0f, 0.88f, 0.62f), 8, 16, 0.88f, 0.68f);
@@ -666,9 +666,7 @@ public static class RaceWorldBuilder
         goldMat = CreateMaterial("Runtime_Gold", new Color(1f, 0.76f, 0.14f), 0.85f, 0.8f);
         whiteStoneMat = CreateMaterial("Runtime_WhiteStone", new Color(0.92f, 0.91f, 0.88f), 0.15f, 0.2f);
         rockMat = CreateAsoRockMaterial();
-        waterMat = CreateEmissiveMaterial("Runtime_Water", new Color(0.05f, 0.34f, 0.58f, 0.96f), new Color(0.05f, 0.38f, 0.68f) * 0.85f);
-        if (waterMat.HasProperty("_Smoothness")) waterMat.SetFloat("_Smoothness", 0.95f);
-        if (waterMat.HasProperty("_Metallic")) waterMat.SetFloat("_Metallic", 0.25f);
+        waterMat = CreateJabiWaterMaterial();
 
         nigerianFlagMat = CreateNigerianFlagMaterial();
         checkmarkMat = CreateCheckeredMaterial();
@@ -680,7 +678,7 @@ public static class RaceWorldBuilder
         graffitiTag2Mat = CreateGraffitiMuralMaterial("Graffiti/graffiti_wuse_drift", "Runtime_Graffiti_Electric", new Color(0.18f, 0.18f, 0.22f), new Color(0.0f, 0.9f, 1.0f), new Color(1.0f, 0.15f, 0.65f), new Color(0.85f, 0.3f, 1.0f));
         graffitiTag3Mat = CreateGraffitiMuralMaterial("Graffiti/graffiti_9ja_nitro", "Runtime_Graffiti_Fire", new Color(0.22f, 0.20f, 0.18f), new Color(1.0f, 0.38f, 0.05f), new Color(1.0f, 0.9f, 0.1f), new Color(0.95f, 0.1f, 0.2f));
         graffitiTag4Mat = CreateGraffitiMuralMaterial("Graffiti/graffiti_aso_speed", "Runtime_Graffiti_Aso", new Color(0.18f, 0.22f, 0.20f), new Color(0.05f, 0.85f, 0.72f), new Color(1.0f, 0.84f, 0.18f), new Color(0.45f, 1.0f, 0.25f));
-        flyoverConcreteMat = CreateMaterial("Runtime_FlyoverConcrete", new Color(0.68f, 0.70f, 0.72f), 0.25f, 0.05f);
+        flyoverConcreteMat = CreateFlyoverConcreteMaterial();
         underpassCeilingMat = CreateMaterial("Runtime_UnderpassCeiling", new Color(0.15f, 0.16f, 0.18f), 0.15f, 0.02f);
         streetLampGlowMat = CreateEmissiveMaterial("Runtime_StreetLampGlow", new Color(1f, 0.92f, 0.76f), new Color(5.2f, 4.0f, 2.1f));
         terrainBiomeMat = CreateAbujaTerrainBiomeMaterial();
@@ -1557,7 +1555,10 @@ public static class RaceWorldBuilder
         tMesh.RecalculateNormals();
         tMesh.RecalculateBounds();
         trunkObj.AddComponent<MeshFilter>().sharedMesh = tMesh;
-        trunkObj.AddComponent<MeshRenderer>().material = palmBarkMat != null ? palmBarkMat : rockMat;
+        MeshRenderer trunkRenderer = trunkObj.AddComponent<MeshRenderer>();
+        trunkRenderer.material = palmBarkMat != null ? palmBarkMat : rockMat;
+        trunkRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+        trunkRenderer.receiveShadows = true;
 
         GameObject frondObj = new GameObject("GrandLoop_RoadsidePalmFronds");
         frondObj.transform.SetParent(root.transform, false);
@@ -1568,7 +1569,10 @@ public static class RaceWorldBuilder
         fMesh.RecalculateNormals();
         fMesh.RecalculateBounds();
         frondObj.AddComponent<MeshFilter>().sharedMesh = fMesh;
-        frondObj.AddComponent<MeshRenderer>().material = palmFrondMat != null ? palmFrondMat : medianMat;
+        MeshRenderer frondRenderer = frondObj.AddComponent<MeshRenderer>();
+        frondRenderer.material = palmFrondMat != null ? palmFrondMat : medianMat;
+        frondRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+        frondRenderer.receiveShadows = true;
     }
 
     static void AddCrownLayer(List<Vector3> verts, List<Vector2> uvs, List<int> tris, Vector3 center, float radius, float height)
@@ -3084,7 +3088,21 @@ public static class RaceWorldBuilder
 
     static Material CreateAsphaltMaterial(bool includeRoadMarkings)
     {
-        Material material = CreateMaterial(includeRoadMarkings ? "Runtime_AsphaltMarked" : "Runtime_AsphaltPlain", Color.white, 0.55f, 0.04f);
+        Shader wetShader = Shader.Find("Abuja/WetAsphalt");
+        Material material;
+        if (wetShader != null && wetShader.isSupported)
+        {
+            material = new Material(wetShader) { name = includeRoadMarkings ? "Runtime_AsphaltMarked" : "Runtime_AsphaltPlain" };
+            if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", Color.white);
+            if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", 0.55f);
+            if (material.HasProperty("_RoadWetness")) material.SetFloat("_RoadWetness", 0.78f);
+            if (material.HasProperty("_ReflectionStrength")) material.SetFloat("_ReflectionStrength", 0.72f);
+            if (material.HasProperty("_ReflectionDistortion")) material.SetFloat("_ReflectionDistortion", 0.028f);
+        }
+        else
+        {
+            material = CreateMaterial(includeRoadMarkings ? "Runtime_AsphaltMarked" : "Runtime_AsphaltPlain", Color.white, 0.55f, 0.04f);
+        }
         int size = Application.isMobilePlatform ? 256 : 512;
         float texScale = 1024f / size;
         Texture2D texture = new Texture2D(size, size, TextureFormat.RGBA32, true);
@@ -3113,10 +3131,11 @@ public static class RaceWorldBuilder
                 float groove = Mathf.Min(Mathf.Min(tireTrack1, tireTrack2), Mathf.Min(tireTrack3, tireTrack4));
 
                 // Clean dark-charcoal Abuja expressway tarmac (cool-neutral tint, NO brownish puddle sheen!)
-                float brightness = Mathf.Clamp((0.075f + stoneSpecks * 0.65f + broadWear * 0.60f) * fineGrain * groove, 0.055f, 0.145f);
+                float crack = Mathf.Clamp01(1f - Mathf.Abs(Mathf.PerlinNoise(x * 0.055f * texScale + 4.3f, y * 0.055f * texScale + 1.7f) - 0.5f) * 32f);
+                float brightness = Mathf.Clamp((0.075f + stoneSpecks * 0.65f + broadWear * 0.60f - crack * 0.025f) * fineGrain * groove, 0.050f, 0.145f);
                 Color pixelColor = new Color(brightness * 0.97f, brightness * 0.99f, brightness * 1.04f, 1f);
                 byte smoothByte = (byte)(groove < 0.94f ? 115 : 58);
-                heightField[y * size + x] = stoneSpecks * 1.8f + (fineGrain - 0.99f) * 0.6f + (groove - 1.0f) * 0.6f;
+                heightField[y * size + x] = stoneSpecks * 1.8f + (fineGrain - 0.99f) * 0.6f + (groove - 1.0f) * 0.6f - crack * 1.25f;
 
                 if (includeRoadMarkings)
                 {
@@ -3225,21 +3244,30 @@ public static class RaceWorldBuilder
     {
         Material material = CreateMaterial(name, Color.white, 0.35f, 0f);
         int size = 128;
-        Texture2D texture = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        Texture2D texture = new Texture2D(size, size, TextureFormat.RGBA32, true);
+        float[] h = new float[size * size];
         int stripeWidth = size / stripes;
         for (int y = 0; y < size; y++)
         {
             for (int x = 0; x < size; x++)
             {
                 bool isA = ((x / stripeWidth) % 2) == 0;
-                texture.SetPixel(x, y, isA ? colA : colB);
+                float edge = Mathf.Abs((x % stripeWidth) - stripeWidth * 0.5f) / (stripeWidth * 0.5f);
+                float grit = Mathf.PerlinNoise(x * 0.18f, y * 0.18f);
+                texture.SetPixel(x, y, (isA ? colA : colB) * (0.90f + grit * 0.16f));
+                h[y * size + x] = (edge > 0.88f ? 0.2f : 0.72f) + grit * 0.22f;
             }
         }
-        texture.Apply();
+        texture.Apply(true, false);
         texture.wrapMode = TextureWrapMode.Repeat;
-        texture.filterMode = FilterMode.Point;
+        texture.filterMode = FilterMode.Trilinear;
         material.mainTexture = texture;
+        if (material.HasProperty("_BaseMap")) material.SetTexture("_BaseMap", texture);
         material.mainTextureScale = new Vector2(1f, 6f);
+        Texture2D norm = BuildTileableNormalMap(h, size, 0.85f);
+        if (material.HasProperty("_BumpMap")) material.SetTexture("_BumpMap", norm);
+        if (material.HasProperty("_BumpScale")) material.SetFloat("_BumpScale", 0.55f);
+        material.EnableKeyword("_NORMALMAP");
         return material;
     }
 
@@ -3271,7 +3299,22 @@ public static class RaceWorldBuilder
 
     static Material CreateNigerianFlagMaterial()
     {
-        Material material = CreateMaterial("Runtime_NigerianFlag", Color.white, 0.1f, 0f);
+        Shader sssShader = Shader.Find("Abuja/FoliageTranslucency");
+        Material material;
+        if (sssShader != null && sssShader.isSupported)
+        {
+            material = new Material(sssShader) { name = "Runtime_NigerianFlag" };
+            material.SetColor("_BaseColor", Color.white);
+            material.SetFloat("_Cutoff", 0.1f);
+            material.SetColor("_TranslucencyColor", new Color(0.42f, 0.88f, 0.54f));
+            material.SetFloat("_SSSIntensity", 0.95f);
+            material.SetFloat("_WindStrength", 0.14f);
+            material.SetFloat("_WindSpeed", 2.4f);
+        }
+        else
+        {
+            material = CreateMaterial("Runtime_NigerianFlag", Color.white, 0.1f, 0f);
+        }
         int size = 96;
         Texture2D texture = new Texture2D(size, size, TextureFormat.RGBA32, false);
         Color green = new Color(0.0f, 0.53f, 0.32f);
@@ -3286,6 +3329,7 @@ public static class RaceWorldBuilder
         }
         texture.Apply();
         material.mainTexture = texture;
+        if (material.HasProperty("_BaseMap")) material.SetTexture("_BaseMap", texture);
         return material;
     }
 
@@ -3329,25 +3373,150 @@ public static class RaceWorldBuilder
         return material;
     }
 
+    static Material CreateJabiWaterMaterial()
+    {
+        Shader waterShader = Shader.Find("Abuja/WaterCaustics");
+        if (waterShader != null && waterShader.isSupported)
+        {
+            Material mat = new Material(waterShader) { name = "Runtime_Water" };
+            mat.SetColor("_ShallowColor", new Color(0.106f, 0.498f, 0.549f, 0.72f)); // #1B7F8C Abuja shallow turquoise
+            mat.SetColor("_DeepColor", new Color(0.031f, 0.196f, 0.329f, 0.94f));    // #083254 deep lake blue
+            mat.SetColor("_CausticsColor", new Color(0.72f, 0.96f, 1.0f, 1f));
+            mat.SetFloat("_WaveScale", 0.085f);
+            mat.SetFloat("_WaveSpeed", 0.55f);
+            mat.SetFloat("_CausticsScale", 0.22f);
+            mat.SetFloat("_CausticsStrength", 1.05f);
+            mat.SetFloat("_DepthFade", 7.5f);
+            mat.SetFloat("_FoamDistance", 1.15f);
+            mat.SetFloat("_ReflectionDistortion", 0.045f);
+            return mat;
+        }
+        Material fallback = CreateEmissiveMaterial("Runtime_Water", new Color(0.05f, 0.34f, 0.58f, 0.96f), new Color(0.05f, 0.38f, 0.68f) * 0.85f);
+        if (fallback.HasProperty("_Smoothness")) fallback.SetFloat("_Smoothness", 0.95f);
+        if (fallback.HasProperty("_Metallic")) fallback.SetFloat("_Metallic", 0.25f);
+        return fallback;
+    }
+
+    static Material CreateLateriteShoulderMaterial()
+    {
+        Material mat = CreateMaterial("Runtime_LateriteShoulder", Color.white, 0.12f, 0.0f);
+        const int size = 256;
+        Texture2D albedo = new Texture2D(size, size, TextureFormat.RGBA32, true);
+        Color32[] pixels = new Color32[size * size];
+        float[] h = new float[size * size];
+        Color richRed = new Color(0.54f, 0.23f, 0.13f, 1f);
+        Color dryOchre = new Color(0.68f, 0.36f, 0.21f, 1f);
+        for (int y = 0; y < size; y++)
+        {
+            float fy = (float)y / size;
+            for (int x = 0; x < size; x++)
+            {
+                float fx = (float)x / size;
+                float n1 = Mathf.PerlinNoise(fx * 8f + 1.3f, fy * 8f + 5.7f);
+                float n2 = Mathf.PerlinNoise(fx * 28f + 9.2f, fy * 28f + 2.4f);
+                float pebble = Mathf.PerlinNoise(fx * 72f + 3.8f, fy * 72f + 11.1f);
+                Color c = Color.Lerp(richRed, dryOchre, n1 * 0.65f + n2 * 0.35f);
+                if (pebble > 0.72f) c *= 0.72f;
+                else c *= (0.86f + pebble * 0.24f);
+                pixels[y * size + x] = c;
+                h[y * size + x] = n1 * 0.35f + n2 * 0.35f + (pebble > 0.72f ? 0.95f : pebble * 0.30f);
+            }
+        }
+        albedo.SetPixels32(pixels);
+        albedo.Apply(true, false);
+        albedo.wrapMode = TextureWrapMode.Repeat;
+        albedo.filterMode = FilterMode.Trilinear;
+        albedo.anisoLevel = 8;
+        Texture2D norm = BuildTileableNormalMap(h, size, 1.35f);
+        mat.mainTexture = albedo;
+        if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", albedo);
+        if (mat.HasProperty("_BumpMap")) mat.SetTexture("_BumpMap", norm);
+        if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", 0.78f);
+        mat.EnableKeyword("_NORMALMAP");
+        return mat;
+    }
+
+    static Material CreateFlyoverConcreteMaterial()
+    {
+        Material mat = CreateMaterial("Runtime_FlyoverConcrete", Color.white, 0.24f, 0.04f);
+        const int size = 256;
+        Texture2D albedo = new Texture2D(size, size, TextureFormat.RGBA32, true);
+        Color32[] pixels = new Color32[size * size];
+        float[] h = new float[size * size];
+        Color baseCol = new Color(0.66f, 0.67f, 0.69f, 1f);
+        for (int y = 0; y < size; y++)
+        {
+            float fy = (float)y / size;
+            bool seamY = (y % 64) < 2;
+            for (int x = 0; x < size; x++)
+            {
+                float fx = (float)x / size;
+                bool seamX = (x % 128) < 2;
+                float stain = Mathf.PerlinNoise(fx * 6f + 2.7f, fy * 14f + 4.1f);
+                float grit = Mathf.PerlinNoise(fx * 54f + 7.9f, fy * 54f + 1.3f);
+                float shade = (seamX || seamY) ? 0.68f : (0.84f + stain * 0.16f + (grit - 0.5f) * 0.10f);
+                pixels[y * size + x] = baseCol * shade;
+                h[y * size + x] = (seamX || seamY) ? 0.12f : (0.55f + stain * 0.20f + grit * 0.25f);
+            }
+        }
+        albedo.SetPixels32(pixels);
+        albedo.Apply(true, false);
+        albedo.wrapMode = TextureWrapMode.Repeat;
+        albedo.filterMode = FilterMode.Trilinear;
+        albedo.anisoLevel = 8;
+        Texture2D norm = BuildTileableNormalMap(h, size, 1.0f);
+        mat.mainTexture = albedo;
+        if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", albedo);
+        if (mat.HasProperty("_BumpMap")) mat.SetTexture("_BumpMap", norm);
+        if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", 0.65f);
+        mat.EnableKeyword("_NORMALMAP");
+        return mat;
+    }
+
     static Material CreateAsoRockMaterial()
     {
-        Material material = CreateMaterial("Runtime_AsoRock", new Color(0.38f, 0.34f, 0.29f), 0.1f, 0.05f);
-        int size = 128;
+        Shader rockShader = Shader.Find("Abuja/AsoRock");
+        Material material;
+        if (rockShader != null && rockShader.isSupported)
+        {
+            material = new Material(rockShader) { name = "Runtime_AsoRock" };
+            material.SetColor("_BaseColor", new Color(0.88f, 0.84f, 0.78f, 1f));
+            material.SetColor("_LateriteTint", new Color(0.55f, 0.27f, 0.16f, 1f));
+            material.SetColor("_RimColor", new Color(1.0f, 0.72f, 0.42f, 1f));
+            material.SetFloat("_RimStrength", 0.38f);
+        }
+        else
+        {
+            material = CreateMaterial("Runtime_AsoRock", new Color(0.38f, 0.34f, 0.29f), 0.1f, 0.05f);
+        }
+        const int size = 256;
         Texture2D texture = new Texture2D(size, size, TextureFormat.RGBA32, true);
+        Color32[] pixels = new Color32[size * size];
+        float[] h = new float[size * size];
         for (int y = 0; y < size; y++)
         {
             for (int x = 0; x < size; x++)
             {
-                float strata = Mathf.PerlinNoise(x * 0.06f, y * 0.25f) * 0.22f;
-                float fissures = Mathf.PerlinNoise(x * 0.18f, y * 0.05f) * 0.12f;
-                float val = Mathf.Clamp01(0.32f + strata + fissures);
-                texture.SetPixel(x, y, new Color(val * 1.05f, val, val * 0.88f, 1f));
+                float strata = Mathf.PerlinNoise(x * 0.03f, y * 0.13f) * 0.26f;
+                float fissures = Mathf.PerlinNoise(x * 0.11f, y * 0.03f) * 0.18f;
+                float fine = Mathf.PerlinNoise(x * 0.32f, y * 0.32f) * 0.08f;
+                float val = Mathf.Clamp01(0.28f + strata + fissures + fine);
+                pixels[y * size + x] = new Color(val * 1.06f, val, val * 0.88f, 1f);
+                h[y * size + x] = strata * 1.4f + fissures * 1.8f + fine;
             }
         }
-        texture.Apply();
+        texture.SetPixels32(pixels);
+        texture.Apply(true, false);
         texture.wrapMode = TextureWrapMode.Repeat;
+        texture.filterMode = FilterMode.Trilinear;
+        texture.anisoLevel = 8;
+        Texture2D norm = BuildTileableNormalMap(h, size, 1.55f);
         material.mainTexture = texture;
+        if (material.HasProperty("_BaseMap")) material.SetTexture("_BaseMap", texture);
+        if (material.HasProperty("_BumpMap")) material.SetTexture("_BumpMap", norm);
+        if (material.HasProperty("_BumpScale")) material.SetFloat("_BumpScale", 1.15f);
         material.mainTextureScale = new Vector2(10f, 6f);
+        material.EnableKeyword("_NORMALMAP");
         return material;
     }
 
@@ -3492,7 +3661,25 @@ public static class RaceWorldBuilder
 
     static Material CreateAlphaCutoutFoliageMaterial(string name, bool isPalm)
     {
-        Material mat = CreateMaterial(name, Color.white, 0.22f, 0.0f);
+        Shader sssShader = Shader.Find("Abuja/FoliageTranslucency");
+        Material mat;
+        if (sssShader != null && sssShader.isSupported)
+        {
+            mat = new Material(sssShader) { name = name };
+            mat.SetColor("_BaseColor", Color.white);
+            mat.SetFloat("_Cutoff", 0.42f);
+            mat.SetColor("_TranslucencyColor", isPalm ? new Color(0.55f, 0.84f, 0.23f) : new Color(0.48f, 0.78f, 0.20f)); // #8CD63A backlit golden-green
+            mat.SetFloat("_SSSDistortion", 0.45f);
+            mat.SetFloat("_SSSPower", 3.5f);
+            mat.SetFloat("_SSSIntensity", isPalm ? 1.25f : 0.95f);
+            mat.SetFloat("_RimStrength", 0.28f);
+            mat.SetFloat("_WindStrength", isPalm ? 0.10f : 0.05f);
+            mat.SetFloat("_WindSpeed", 1.6f);
+        }
+        else
+        {
+            mat = CreateMaterial(name, Color.white, 0.22f, 0.0f);
+        }
         int size = 256;
         Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, true);
         Color32[] pixels = new Color32[size * size];

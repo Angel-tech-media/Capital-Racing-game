@@ -201,6 +201,7 @@ public class PlayerCarController : MonoBehaviour
         SetupCarColliderPhysics();
         lastStuckCheckPos = transform.position;
         AbujaAtmosphereManager.EnsureInstance();
+        currentTimeOfDayIndex = 1; // Hero default: Golden-hour Abuja after a light rain
         ApplyTimeOfDay(currentTimeOfDayIndex, false);
         DisableChildWheelColliders();
         CreateNitroVFX();
@@ -1505,7 +1506,7 @@ public class PlayerCarController : MonoBehaviour
         "🌙 ABUJA NEON NIGHT (MIDNIGHT)",
         "☁️ OVERCAST DAWN (MORNING)"
     };
-    public int currentTimeOfDayIndex = 0;
+    public int currentTimeOfDayIndex = 1;
 
     public void CycleTimeOfDay()
     {

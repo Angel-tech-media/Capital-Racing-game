@@ -286,6 +286,19 @@ public class AbujaAtmosphereManager : MonoBehaviour
                 skyMaterial.SetFloat("_AtmosphereThickness", activeTimeOfDay == 1 ? 1.85f : 1.1f);
             }
             RenderSettings.skybox = skyMaterial;
+
+            // Push Harmattan volumetric fog globals for AbujaVolumetricFogFeature
+            float volDensity = activeTimeOfDay == 1 ? 0.00028f : (activeTimeOfDay == 2 ? 0.00038f : (activeTimeOfDay == 3 ? 0.00034f : 0.00018f));
+            float volFalloff = activeTimeOfDay == 2 ? 0.018f : 0.014f;
+            float volAniso = activeTimeOfDay == 1 ? 0.72f : (activeTimeOfDay == 0 ? 0.62f : 0.48f);
+            Color volSunCol = activeTimeOfDay == 1 ? HexColor("FFB064") : (activeTimeOfDay == 2 ? HexColor("3A5A9E") : sunColor);
+            Shader.SetGlobalColor("_AbujaFogColor", fogColor);
+            Shader.SetGlobalColor("_AbujaFogSunColor", volSunCol);
+            Shader.SetGlobalFloat("_AbujaFogDensity", volDensity);
+            Shader.SetGlobalFloat("_AbujaFogHeightFalloff", volFalloff);
+            Shader.SetGlobalFloat("_AbujaFogBaseHeight", 0f);
+            Shader.SetGlobalVector("_AbujaFogSunDir", new Vector4(sunDirWorld.x, sunDirWorld.y, sunDirWorld.z, 0f));
+            Shader.SetGlobalFloat("_AbujaFogAnisotropy", volAniso);
         }
 
         RenderSettings.defaultReflectionMode = DefaultReflectionMode.Skybox;
