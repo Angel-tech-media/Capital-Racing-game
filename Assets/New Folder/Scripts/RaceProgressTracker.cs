@@ -450,7 +450,7 @@ public class RaceProgressTracker : MonoBehaviour
             StartCareerEvent
         );
 
-        CreateMapLabel(card, font, "1ST: +1,000 CR  •  2ND: +700 CR  •  3RD: +500 CR   |   PRESS [H] ANYTIME FOR TOUCH CONTROLS", new Vector2(0f, -295f), new Vector2(980f, 28f), 14, new Color(0.70f, 0.80f, 0.86f), FontStyle.Normal);
+        CreateMapLabel(card, font, "1ST: +1,000 CR  •  2ND: +700 CR  •  3RD: +500 CR   |   [H] TOUCH CONTROLS   |   © OpenStreetMap contributors", new Vector2(0f, -295f), new Vector2(1020f, 28f), 13, new Color(0.70f, 0.80f, 0.86f), FontStyle.Normal);
 
         careerMenuPanelRect.gameObject.SetActive(careerMenuOpen);
         if (careerMenuOpen)

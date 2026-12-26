@@ -95,6 +95,13 @@ public class PlayerCarController : MonoBehaviour
     private bool touchDriftHeld;
     private bool touchNitroHeld;
     private Vector3 smoothedGroundNormal = Vector3.up;
+    private float currentBodyPitch;
+    private float currentBodyRoll;
+    private float currentSuspensionBounce;
+    private float prevForwardSpeed;
+    private Vector3 baseStuntRootLocalPos = new Vector3(0f, -0.15f, 0f);
+
+    public Transform CockpitCameraAnchor => supercarRig != null ? supercarRig.cockpitCameraAnchor : null;
 
     public float SpeedKmh => rb == null ? 0f : rb.linearVelocity.magnitude * 3.6f;
     public float ForwardSpeed => rb == null ? 0f : Vector3.Dot(rb.linearVelocity, transform.forward);
@@ -382,11 +389,61 @@ public class PlayerCarController : MonoBehaviour
             barrelRollAngle = 0f;
         }
 
-        float pitchTilt = isJumping ? Mathf.Clamp(-verticalJumpVel * 1.15f, -14f, 12f) : 0f;
+        float dt = Mathf.Max(0.0001f, Time.deltaTime);
+        float fwd = ForwardSpeed;
+        float accelG = (fwd - prevForwardSpeed) / dt;
+        prevForwardSpeed = fwd;
+
+        // Suspension squat under acceleration/nitro, nose-dive under braking, roll into turns
+        float targetBodyPitch = Mathf.Clamp(-accelG * 0.14f, -3.2f, 3.6f);
+        if (IsNitroActive) targetBodyPitch -= 1.2f;
+        float speedFactor = Mathf.Clamp01(Mathf.Abs(fwd) / 22f);
+        float targetBodyRoll = -smoothedSteering * (isDrifting ? 4.2f : 2.6f) * speedFactor;
+
+        currentBodyPitch = Mathf.Lerp(currentBodyPitch, targetBodyPitch, dt * 8f);
+        currentBodyRoll = Mathf.Lerp(currentBodyRoll, targetBodyRoll, dt * 8f);
+        currentSuspensionBounce = Mathf.Lerp(currentSuspensionBounce, 0f, dt * 10f);
+
+        float pitchTilt = (isJumping ? Mathf.Clamp(-verticalJumpVel * 1.15f, -14f, 12f) : 0f) + currentBodyPitch;
         float driftYawOffset = isDrifting ? -smoothedSteering * 14f : 0f;
         Vector3 localGroundNormal = Quaternion.Inverse(Quaternion.Euler(0f, currentYaw, 0f)) * smoothedGroundNormal;
         Quaternion slopeBankRot = Quaternion.FromToRotation(Vector3.up, localGroundNormal.normalized);
-        stuntVisualRoot.localRotation = slopeBankRot * Quaternion.Euler(pitchTilt, spin360Angle + driftYawOffset, barrelRollAngle);
+        stuntVisualRoot.localRotation = slopeBankRot * Quaternion.Euler(pitchTilt, spin360Angle + driftYawOffset, barrelRollAngle + currentBodyRoll);
+        stuntVisualRoot.localPosition = baseStuntRootLocalPos + new Vector3(0f, currentSuspensionBounce, 0f);
+    }
+
+    public void ApplyVehicleProfile(AbujaRush.Vehicles.VehicleProfileSO profile)
+    {
+        if (profile == null)
+            return;
+
+        acceleration = profile.acceleration;
+        maxSpeed = profile.maxSpeed;
+        nitroMaxSpeed = profile.nitroMaxSpeed;
+        maxReverseSpeed = profile.maxReverseSpeed;
+        brakingStrength = profile.brakingStrength;
+        steeringSpeed = profile.steeringSpeed;
+        driftSteeringMultiplier = profile.driftSteeringMultiplier;
+        driftLateralSlip = profile.driftLateralSlip;
+        nitroCapacity = profile.nitroCapacity;
+        nitroAmount = Mathf.Min(nitroAmount, nitroCapacity);
+
+        if (mainChassisRenderer != null && mainChassisRenderer.material != null)
+        {
+            mainChassisRenderer.material.color = profile.bodyColor;
+            if (mainChassisRenderer.material.HasProperty("_EmissionColor"))
+                mainChassisRenderer.material.SetColor("_EmissionColor", profile.bodyColor * 0.2f);
+        }
+        if (stripeRenderer != null && stripeRenderer.material != null)
+        {
+            stripeRenderer.material.color = profile.stripeColor;
+            if (stripeRenderer.material.HasProperty("_EmissionColor"))
+                stripeRenderer.material.SetColor("_EmissionColor", profile.stripeColor * 0.35f);
+        }
+        if (underglowLight != null)
+            underglowLight.color = profile.underglowColor;
+
+        AsphaltArcadeManager.Instance?.ShowArcadePopup($"<color=#00e5ff>VEHICLE:</color> <color=#ffffff><b>{profile.vehicleName.ToUpperInvariant()}</b></color>", 2.0f);
     }
 
     public void TriggerSpin360()
@@ -633,6 +690,7 @@ public class PlayerCarController : MonoBehaviour
                             float shakeIntensity = Mathf.Clamp(speed / 35.0f, 0.25f, 0.9f);
                             cf.TriggerImpactShake(shakeIntensity, 0.40f);
                         }
+                        currentSuspensionBounce = -Mathf.Clamp(speed / 120f, 0.05f, 0.14f);
                         if (AsphaltArcadeManager.Instance != null)
                         {
                             AsphaltArcadeManager.Instance.PlayWallImpactSfx(speed);
@@ -892,6 +950,7 @@ public class PlayerCarController : MonoBehaviour
                 Vector3 landedPos = rb.position;
                 landedPos.y = targetGroundY + 0.67f;
                 rb.position = landedPos;
+                currentSuspensionBounce = -0.14f;
             }
             smoothedGroundNormal = Vector3.Slerp(smoothedGroundNormal, Vector3.up, 6f * Time.fixedDeltaTime);
         }
@@ -1076,6 +1135,13 @@ public class PlayerCarController : MonoBehaviour
         if (AutoAccelerateMobile && controlsEnabled)
             return 1f;
 
+        if (!AbujaRaceChatManager.IsTypingChat)
+        {
+            float padY = Input.GetAxisRaw("Vertical");
+            if (Mathf.Abs(padY) > 0.18f)
+                return Mathf.Clamp(padY, -1f, 1f);
+        }
+
         return 0f;
     }
 
@@ -1100,6 +1166,13 @@ public class PlayerCarController : MonoBehaviour
             float tiltX = Input.acceleration.x;
             if (Mathf.Abs(tiltX) > 0.08f)
                 return Mathf.Clamp(tiltX * 2.2f, -1f, 1f);
+        }
+
+        if (!AbujaRaceChatManager.IsTypingChat)
+        {
+            float padX = Input.GetAxisRaw("Horizontal");
+            if (Mathf.Abs(padX) > 0.18f)
+                return Mathf.Clamp(padX, -1f, 1f);
         }
 
         return 0f;

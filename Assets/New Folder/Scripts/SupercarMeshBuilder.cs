@@ -13,6 +13,8 @@ public class SupercarRig
     public Transform shockwaveAuraTransform;
     public Transform[] wheelSpinTransforms;
     public Transform[] frontWheelSteerPivots;
+    public Transform steeringWheelTransform;
+    public Transform cockpitCameraAnchor;
     public Light nitroLight;
     public Light underglowLight;
     public Light headlightL;
@@ -108,6 +110,7 @@ public static class SupercarMeshBuilder
             rig.underglowLight = BuildUnderglowLight(bodyRoot.transform, underglowColor, isPlayer);
             if (isPlayer)
             {
+                BuildCockpitInterior(bodyRoot.transform, rig, paintMat, carbonMat);
                 AttachPlayerExtras(bodyRoot.transform, rig, exhaustFlameMat);
             }
             return rig;
@@ -209,10 +212,71 @@ public static class SupercarMeshBuilder
         {
             rig.headlightBeamL = CreateHeadlightBeam(bodyRoot.transform, "HeadlightBeam_L", new Vector3(-0.68f, -0.02f, 5.4f));
             rig.headlightBeamR = CreateHeadlightBeam(bodyRoot.transform, "HeadlightBeam_R", new Vector3(0.68f, -0.02f, 5.4f));
+            BuildCockpitInterior(bodyRoot.transform, rig, paintMat, carbonMat);
             AttachPlayerExtras(bodyRoot.transform, rig, exhaustFlameMat);
         }
 
+        // Aerodynamic side mirrors (visible from Chase & Cockpit views)
+        CreatePrimitiveVisual(bodyRoot.transform, "SideMirrorArm_L", PrimitiveType.Cube, new Vector3(-0.98f, 0.34f, 0.56f), new Vector3(0.18f, 0.04f, 0.08f), Quaternion.Euler(0f, -12f, 12f), carbonMat);
+        CreatePrimitiveVisual(bodyRoot.transform, "SideMirrorHousing_L", PrimitiveType.Cube, new Vector3(-1.10f, 0.38f, 0.54f), new Vector3(0.16f, 0.09f, 0.14f), Quaternion.Euler(0f, -14f, 0f), paintMat);
+        CreatePrimitiveVisual(bodyRoot.transform, "SideMirrorArm_R", PrimitiveType.Cube, new Vector3(0.98f, 0.34f, 0.56f), new Vector3(0.18f, 0.04f, 0.08f), Quaternion.Euler(0f, 12f, -12f), carbonMat);
+        CreatePrimitiveVisual(bodyRoot.transform, "SideMirrorHousing_R", PrimitiveType.Cube, new Vector3(1.10f, 0.38f, 0.54f), new Vector3(0.16f, 0.09f, 0.14f), Quaternion.Euler(0f, 14f, 0f), paintMat);
+
         return rig;
+    }
+
+    static void BuildCockpitInterior(Transform bodyRoot, SupercarRig rig, Material paintMat, Material carbonMat)
+    {
+        Material alcantaraMat = CreateMaterial(new Color(0.06f, 0.07f, 0.09f), Color.black, 0.25f, 0.05f);
+        Material dashGlowMat = CreateMaterial(new Color(0.08f, 0.85f, 1f), new Color(0.2f, 1.8f, 2.4f), 0.90f, 0.2f);
+        Material shiftLedMat = CreateMaterial(new Color(1f, 0.25f, 0.18f), new Color(2.4f, 0.35f, 0.2f), 0.90f, 0.1f);
+        Material alloyTrimMat = CreateMaterial(new Color(0.75f, 0.78f, 0.82f), Color.black, 0.85f, 0.9f);
+
+        GameObject interior = new GameObject("CockpitInterior");
+        interior.transform.SetParent(bodyRoot, false);
+
+        // Dark alcantara dashboard cowl + digital telemetry screen
+        CreatePrimitiveVisual(interior.transform, "DashCowl", PrimitiveType.Cube, new Vector3(0f, 0.42f, 0.62f), new Vector3(1.38f, 0.22f, 0.46f), Quaternion.Euler(10f, 0f, 0f), alcantaraMat);
+        CreatePrimitiveVisual(interior.transform, "InstrumentHood", PrimitiveType.Cube, new Vector3(-0.34f, 0.53f, 0.54f), new Vector3(0.46f, 0.08f, 0.22f), Quaternion.identity, carbonMat);
+        CreatePrimitiveVisual(interior.transform, "DigitalCluster", PrimitiveType.Cube, new Vector3(-0.34f, 0.49f, 0.44f), new Vector3(0.36f, 0.11f, 0.03f), Quaternion.Euler(-12f, 0f, 0f), dashGlowMat);
+        CreatePrimitiveVisual(interior.transform, "CenterInfoScreen", PrimitiveType.Cube, new Vector3(0.04f, 0.45f, 0.42f), new Vector3(0.26f, 0.14f, 0.03f), Quaternion.Euler(-18f, 0f, 0f), dashGlowMat);
+
+        // Driver racing bucket seat (base, backrest, headrest, bolsters)
+        CreatePrimitiveVisual(interior.transform, "DriverSeatBase", PrimitiveType.Cube, new Vector3(-0.34f, 0.08f, -0.18f), new Vector3(0.48f, 0.12f, 0.50f), Quaternion.identity, alcantaraMat);
+        CreatePrimitiveVisual(interior.transform, "DriverSeatBack", PrimitiveType.Cube, new Vector3(-0.34f, 0.44f, -0.44f), new Vector3(0.46f, 0.62f, 0.12f), Quaternion.Euler(-14f, 0f, 0f), alcantaraMat);
+        CreatePrimitiveVisual(interior.transform, "DriverHeadrest", PrimitiveType.Cube, new Vector3(-0.34f, 0.80f, -0.52f), new Vector3(0.26f, 0.20f, 0.10f), Quaternion.Euler(-8f, 0f, 0f), paintMat);
+        CreatePrimitiveVisual(interior.transform, "SeatBolster_L", PrimitiveType.Cube, new Vector3(-0.56f, 0.32f, -0.34f), new Vector3(0.08f, 0.38f, 0.28f), Quaternion.Euler(-14f, 0f, 0f), carbonMat);
+        CreatePrimitiveVisual(interior.transform, "SeatBolster_R", PrimitiveType.Cube, new Vector3(-0.12f, 0.32f, -0.34f), new Vector3(0.08f, 0.38f, 0.28f), Quaternion.Euler(-14f, 0f, 0f), carbonMat);
+
+        // Animated flat-bottom racing steering wheel
+        GameObject wheelCol = new GameObject("SteeringWheelPivot");
+        wheelCol.transform.SetParent(interior.transform, false);
+        wheelCol.transform.localPosition = new Vector3(-0.34f, 0.46f, 0.30f);
+        wheelCol.transform.localRotation = Quaternion.Euler(14f, 0f, 0f);
+        rig.steeringWheelTransform = wheelCol.transform;
+
+        CreatePrimitiveVisual(wheelCol.transform, "WheelHub", PrimitiveType.Cylinder, Vector3.zero, new Vector3(0.11f, 0.03f, 0.11f), Quaternion.Euler(90f, 0f, 0f), carbonMat);
+        CreatePrimitiveVisual(wheelCol.transform, "WheelShiftLed", PrimitiveType.Cube, new Vector3(0f, 0.145f, -0.01f), new Vector3(0.08f, 0.022f, 0.024f), Quaternion.identity, shiftLedMat);
+        // 8-segment octagonal rim for clean crisp F1/GT steering wheel silhouette
+        const int segs = 8;
+        const float wheelR = 0.145f;
+        for (int s = 0; s < segs; s++)
+        {
+            float ang = (s / (float)segs) * Mathf.PI * 2f;
+            Vector3 p = new Vector3(Mathf.Sin(ang) * wheelR, Mathf.Cos(ang) * wheelR, 0f);
+            Quaternion r = Quaternion.Euler(0f, 0f, -ang * Mathf.Rad2Deg);
+            CreatePrimitiveVisual(wheelCol.transform, $"Rim_{s}", PrimitiveType.Cube, p, new Vector3(0.12f, 0.028f, 0.028f), r, (s == 0) ? shiftLedMat : alcantaraMat);
+        }
+        CreatePrimitiveVisual(wheelCol.transform, "Spoke_L", PrimitiveType.Cube, new Vector3(-0.075f, 0f, 0f), new Vector3(0.12f, 0.024f, 0.018f), Quaternion.identity, alloyTrimMat);
+        CreatePrimitiveVisual(wheelCol.transform, "Spoke_R", PrimitiveType.Cube, new Vector3(0.075f, 0f, 0f), new Vector3(0.12f, 0.024f, 0.018f), Quaternion.identity, alloyTrimMat);
+        CreatePrimitiveVisual(wheelCol.transform, "Spoke_B", PrimitiveType.Cube, new Vector3(0f, -0.075f, 0f), new Vector3(0.026f, 0.12f, 0.018f), Quaternion.identity, alloyTrimMat);
+
+        // Driver eye-level camera anchor inside cockpit looking over wheel, digital cluster & hood
+        GameObject camAnchor = new GameObject("CockpitCameraAnchor");
+        camAnchor.transform.SetParent(bodyRoot, false);
+        camAnchor.transform.localPosition = new Vector3(-0.34f, 0.72f, -0.04f);
+        camAnchor.transform.localRotation = Quaternion.Euler(4f, 0f, 0f);
+        rig.cockpitCameraAnchor = camAnchor.transform;
     }
 
     static Light BuildUnderglowLight(Transform parent, Color underglowColor, bool isPlayer)
@@ -313,6 +377,12 @@ public static class SupercarMeshBuilder
                 if (rig.frontWheelSteerPivots[i] != null)
                     rig.frontWheelSteerPivots[i].localRotation = Quaternion.Slerp(rig.frontWheelSteerPivots[i].localRotation, steerRot, dt * 16f);
             }
+        }
+
+        if (rig.steeringWheelTransform != null)
+        {
+            Quaternion wheelRot = Quaternion.Euler(14f, 0f, -steerNormalized * 110f);
+            rig.steeringWheelTransform.localRotation = Quaternion.Slerp(rig.steeringWheelTransform.localRotation, wheelRot, dt * 16f);
         }
     }
 

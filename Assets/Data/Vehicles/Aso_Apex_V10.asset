@@ -1,0 +1,30 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8a4b37ddecc289946a7910c8bb463bf0, type: 3}
+  m_Name: Aso_Apex_V10
+  m_EditorClassIdentifier: Assembly-CSharp::AbujaRush.Vehicles.VehicleProfileSO
+  vehicleName: Aso Apex V10
+  manufacturer: Aso Dynamics
+  vehicleClass: HYPER+
+  unlockedByDefault: 1
+  acceleration: 39
+  maxSpeed: 52
+  nitroMaxSpeed: 69
+  maxReverseSpeed: 16
+  brakingStrength: 44
+  steeringSpeed: 52
+  driftSteeringMultiplier: 1.6
+  driftLateralSlip: 12
+  nitroCapacity: 5
+  bodyColor: {r: 0.1, g: 0.11, b: 0.13, a: 1}
+  stripeColor: {r: 0.95, g: 0.15, b: 0.15, a: 1}
+  underglowColor: {r: 1, g: 0.22, b: 0.22, a: 1}

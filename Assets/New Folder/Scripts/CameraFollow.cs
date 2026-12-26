@@ -29,6 +29,7 @@ public class CameraFollow : MonoBehaviour
     private Camera cam;
     private PlayerCarController playerController;
     private bool firstPersonView;
+    private int cameraMode; // 0 = Chase, 1 = Cockpit, 2 = Hood/Bumper
     private float currentFOV;
     private float currentYaw;
     private float currentHeight;
@@ -60,8 +61,8 @@ public class CameraFollow : MonoBehaviour
 
     void Update()
     {
-        if (Input.GetKeyDown(switchViewKey))
-            firstPersonView = !firstPersonView;
+        if (!AbujaRaceChatManager.IsTypingChat && Input.GetKeyDown(switchViewKey))
+            ToggleCameraView();
 
         UpdateDynamicFOV();
     }
@@ -82,7 +83,9 @@ public class CameraFollow : MonoBehaviour
             initialized = true;
         }
 
-        if (firstPersonView)
+        if (cameraMode == 1)
+            UpdateCockpitView();
+        else if (cameraMode == 2)
             UpdateFirstPersonView();
         else
             UpdateThirdPersonView();
@@ -115,7 +118,10 @@ public class CameraFollow : MonoBehaviour
 
     public void ToggleCameraView()
     {
-        firstPersonView = !firstPersonView;
+        cameraMode = (cameraMode + 1) % 3;
+        firstPersonView = cameraMode != 0;
+        string modeName = cameraMode == 0 ? "CHASE" : (cameraMode == 1 ? "COCKPIT" : "HOOD");
+        AsphaltArcadeManager.Instance?.ShowArcadePopup($"<color=#00e5ff>CAMERA:</color> <color=#ffffff><b>{modeName}</b></color>", 1.2f);
     }
 
     public void TriggerKnockdownCamera(float duration = 0.65f)
@@ -207,6 +213,19 @@ public class CameraFollow : MonoBehaviour
         Vector3 lookPoint = target.position + (yawRotation * Vector3.forward * 4.5f) + Vector3.up * 0.95f;
         Quaternion lookRot = Quaternion.LookRotation(lookPoint - transform.position, Vector3.up);
         transform.rotation = lookRot * Quaternion.Euler(0f, 0f, currentRoll);
+    }
+
+    void UpdateCockpitView()
+    {
+        Transform anchor = playerController != null ? playerController.CockpitCameraAnchor : null;
+        if (anchor != null)
+        {
+            transform.position = anchor.position;
+            float headRoll = playerController != null ? -playerController.SmoothedSteering * 2.2f : 0f;
+            transform.rotation = anchor.rotation * Quaternion.Euler(0f, 0f, headRoll);
+            return;
+        }
+        UpdateFirstPersonView();
     }
 
     void UpdateFirstPersonView()
