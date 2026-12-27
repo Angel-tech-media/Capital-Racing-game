@@ -157,6 +157,7 @@ public class RaceProgressTracker : MonoBehaviour
         EnsureTrackWaypointsDistance();
 
         careerCredits = PlayerPrefs.GetInt("AbujaStreetRace_CareerCredits", 2500);
+        RivalCarAI.ActiveDifficulty = (RivalCarAI.DifficultyLevel)Mathf.Clamp(PlayerPrefs.GetInt("AbujaStreetRace_Difficulty", 1), 0, 2);
         careerUnlockedEvent = CareerEventModes.Length - 1;
         selectedCareerEvent = RaceBootstrap.RaceCourseMode.AbujaGrandCircuit_7_02KM;
         careerMenuOpen = true;
@@ -164,7 +165,21 @@ public class RaceProgressTracker : MonoBehaviour
         Time.timeScale = 0f;
 
         if (player != null)
+        {
+            Vector3[] initWps = RaceWorldBuilder.GetDenseRoadWaypointsReadOnly(selectedCareerEvent);
+            if (initWps != null && initWps.Length >= 2)
+            {
+                Vector3 p0 = initWps[0];
+                p0.y = RaceWorldBuilder.GetRoadSurfaceY(p0.x, p0.z, 0f) + 0.67f;
+                Vector3 fwd = initWps[1] - initWps[0];
+                fwd.y = 0f;
+                Quaternion rot = fwd.sqrMagnitude > 0.01f ? Quaternion.LookRotation(fwd.normalized, Vector3.up) : player.transform.rotation;
+                player.ResetCar(p0, rot);
+                startPosition = p0;
+                startRotation = rot;
+            }
             player.controlsEnabled = false;
+        }
 
         EnsureCareerMenuUI();
         UpdateCareerMenuUI();
@@ -251,6 +266,8 @@ public class RaceProgressTracker : MonoBehaviour
         EnsureVoiceComms();
         EnsureAsphaltArcade();
         EnsureRadioSystem();
+        EnsureAbujaRoadMapUI();
+        UpdateAbujaRoadMapUI();
 
         if (careerMenuOpen)
         {
@@ -410,8 +427,8 @@ public class RaceProgressTracker : MonoBehaviour
             careerEventButtonTexts[i] = btn.GetComponentInChildren<Text>();
         }
 
-        // Quick Mobile & Garage Options Row
-        Button timeBtn = CreateMenuButton(card, font, "CareerTimeBtn", "TIME: NIGHT", new Vector2(-325f, -168f), new Vector2(305f, 48f), 16, new Color(0.08f, 0.14f, 0.24f, 0.96f), () =>
+        // Quick Mobile, Difficulty & Garage Options Row
+        Button timeBtn = CreateMenuButton(card, font, "CareerTimeBtn", "SKY: SUNSET", new Vector2(-385f, -168f), new Vector2(235f, 48f), 14, new Color(0.08f, 0.14f, 0.24f, 0.96f), () =>
         {
             if (player != null)
             {
@@ -421,7 +438,7 @@ public class RaceProgressTracker : MonoBehaviour
         });
         careerTimeToggleText = timeBtn.GetComponentInChildren<Text>();
 
-        Button livBtn = CreateMenuButton(card, font, "CareerLiveryBtn", "CAR: SUPER EAGLES", new Vector2(0f, -168f), new Vector2(315f, 48f), 16, new Color(0.14f, 0.10f, 0.24f, 0.96f), () =>
+        Button livBtn = CreateMenuButton(card, font, "CareerLiveryBtn", "CAR: SUPER EAGLES", new Vector2(-130f, -168f), new Vector2(245f, 48f), 14, new Color(0.14f, 0.10f, 0.24f, 0.96f), () =>
         {
             if (player != null)
             {
@@ -431,7 +448,17 @@ public class RaceProgressTracker : MonoBehaviour
         });
         careerLiveryToggleText = livBtn.GetComponentInChildren<Text>();
 
-        Button touchBtn = CreateMenuButton(card, font, "CareerTouchBtn", "TOUCH HUD: AUTO", new Vector2(325f, -168f), new Vector2(305f, 48f), 16, new Color(0.04f, 0.18f, 0.20f, 0.96f), () =>
+        Button diffBtn = CreateMenuButton(card, font, "CareerDiffBtn", "AI: NORMAL", new Vector2(130f, -168f), new Vector2(245f, 48f), 14, new Color(0.22f, 0.12f, 0.08f, 0.96f), () =>
+        {
+            int nextDiff = (((int)RivalCarAI.ActiveDifficulty) + 1) % 3;
+            RivalCarAI.ActiveDifficulty = (RivalCarAI.DifficultyLevel)nextDiff;
+            PlayerPrefs.SetInt("AbujaStreetRace_Difficulty", nextDiff);
+            PlayerPrefs.Save();
+            UpdateCareerMenuUI();
+        });
+        careerDiffToggleText = diffBtn.GetComponentInChildren<Text>();
+
+        Button touchBtn = CreateMenuButton(card, font, "CareerTouchBtn", "TOUCH HUD: OFF", new Vector2(385f, -168f), new Vector2(235f, 48f), 14, new Color(0.04f, 0.18f, 0.20f, 0.96f), () =>
         {
             MobileTouchControls.Instance?.ToggleVisibility();
             UpdateCareerMenuUI();
@@ -503,6 +530,12 @@ public class RaceProgressTracker : MonoBehaviour
         {
             bool touchOn = MobileTouchControls.Instance != null && MobileTouchControls.Instance.IsTouchVisible;
             careerTouchToggleText.text = $"TOUCH HUD: {(touchOn ? "ON" : "OFF")}";
+        }
+        if (careerDiffToggleText != null)
+        {
+            string dName = RivalCarAI.ActiveDifficulty == RivalCarAI.DifficultyLevel.Easy ? "EASY" :
+                           RivalCarAI.ActiveDifficulty == RivalCarAI.DifficultyLevel.Hard ? "HARD" : "NORMAL";
+            careerDiffToggleText.text = $"AI: {dName}";
         }
     }
 
@@ -1197,6 +1230,9 @@ public class RaceProgressTracker : MonoBehaviour
             nextCpBeacon = null;
             nextCpEdgePointer = null;
             nextCpEdgeLabel = null;
+            destBeacon = null;
+            destEdgePointer = null;
+            destEdgeLabel = null;
             rivalMapDots = null;
             rivalMapLabels = null;
             rivalEdgePointers = null;
@@ -1236,6 +1272,16 @@ public class RaceProgressTracker : MonoBehaviour
         }
 
         checkpointCount = activeDefs.Length;
+        // Center player cleanly inside the drivable road spline (avoiding median/barrier edges)
+        Vector3[] startWps = RaceWorldBuilder.GetDenseRoadWaypointsReadOnly(mode);
+        if (startWps != null && startWps.Length >= 2)
+        {
+            pStart = startWps[0];
+            Vector3 segFwd = startWps[1] - startWps[0];
+            segFwd.y = 0f;
+            if (segFwd.sqrMagnitude > 0.01f)
+                pRot = Quaternion.LookRotation(segFwd.normalized, Vector3.up);
+        }
         pStart.y = RaceWorldBuilder.GetRoadSurfaceY(pStart.x, pStart.z, 0f) + 0.67f;
         startPosition = pStart;
         startRotation = pRot;
@@ -1725,6 +1771,10 @@ public class RaceProgressTracker : MonoBehaviour
     private Image nextCpBeaconImg;
     private RectTransform nextCpEdgePointer;
     private Text nextCpEdgeLabel;
+    private RectTransform destBeacon;
+    private RectTransform destEdgePointer;
+    private Text destEdgeLabel;
+    private Text careerDiffToggleText;
     private RectTransform[] rivalMapDots;
     private Text[] rivalMapLabels;
     private RectTransform[] rivalEdgePointers;
@@ -1954,9 +2004,11 @@ public class RaceProgressTracker : MonoBehaviour
 
     Color GetRivalMarkerColor(int index)
     {
-        if (index == 0) return new Color(1.0f, 0.23f, 0.19f, 1f); // Crimson-Orange #FF3B30
-        if (index == 1) return new Color(1.0f, 0.84f, 0.04f, 1f); // Electric Gold #FFD60A
-        return new Color(0.92f, 0.28f, 1.0f, 1f);                  // Magenta
+        if (index == 0) return new Color(1.0f, 0.23f, 0.19f, 1f); // R1 Crimson-Orange
+        if (index == 1) return new Color(1.0f, 0.84f, 0.04f, 1f); // R2 Electric Gold
+        if (index == 2) return new Color(0.18f, 0.72f, 1.0f, 1f); // R3 Sky Blue
+        if (index == 3) return new Color(0.92f, 0.28f, 1.0f, 1f); // R4 Neon Magenta
+        return new Color(0.45f, 1.0f, 0.28f, 1f);                 // R5 Lime Green
     }
 
     void ClearTransformChildren(RectTransform rt)
@@ -1978,10 +2030,13 @@ public class RaceProgressTracker : MonoBehaviour
         ClearTransformChildren(roadMapDotsRect);
         ClearTransformChildren(roadMapEdgeOverlayRect);
 
-        // 1. Pulsing next-checkpoint destination beacon
+        // 1. Pulsing next-checkpoint beacon + Final Destination (DEST) gold beacon
         nextCpBeacon = CreateMapSpriteMarker(roadMapDotsRect, "NextCheckpointBeacon", mapCircleSprite, Vector2.zero, new Vector2(18f, 18f), new Color(0.0f, 0.96f, 1.0f, 0.95f));
         nextCpBeaconImg = nextCpBeacon.GetComponent<Image>();
         CreateMapLabel(nextCpBeacon, font, "NEXT", new Vector2(0f, 14f), new Vector2(46f, 14f), 8, new Color(0.35f, 1f, 1f), FontStyle.Bold);
+
+        destBeacon = CreateMapSpriteMarker(roadMapDotsRect, "DestinationBeacon", mapCircleSprite, Vector2.zero, new Vector2(20f, 20f), new Color(1.0f, 0.84f, 0.08f, 0.98f));
+        CreateMapLabel(destBeacon, font, "★ DEST", new Vector2(0f, -15f), new Vector2(58f, 14f), 8, new Color(1.0f, 0.88f, 0.25f), FontStyle.Bold);
 
         // 2. Live Competitor Dots (circle + white halo + dynamic ahead/behind status label)
         int rivalCount = rivals != null ? rivals.Length : 0;
@@ -1993,8 +2048,8 @@ public class RaceProgressTracker : MonoBehaviour
         for (int i = 0; i < rivalCount; i++)
         {
             Color col = GetRivalMarkerColor(i);
-            RectTransform dot = CreateMapSpriteMarker(roadMapDotsRect, $"RivalDot_{i}", mapCircleSprite, Vector2.zero, new Vector2(14f, 14f), col);
-            RectTransform halo = CreateMapSpriteMarker(dot, "Halo", mapCircleSprite, Vector2.zero, new Vector2(19f, 19f), new Color(1f, 1f, 1f, 0.92f));
+            RectTransform dot = CreateMapSpriteMarker(roadMapDotsRect, $"RivalDot_{i}", mapCircleSprite, Vector2.zero, new Vector2(16f, 16f), col);
+            RectTransform halo = CreateMapSpriteMarker(dot, "Halo", mapCircleSprite, Vector2.zero, new Vector2(21f, 21f), new Color(1f, 1f, 1f, 0.92f));
             halo.SetAsFirstSibling();
             Text lbl = CreateMapLabel(dot, font, $"R{i + 1}", new Vector2(0f, 13f), new Vector2(88f, 16f), 9, col, FontStyle.Bold);
             rivalMapDots[i] = dot;
@@ -2010,12 +2065,16 @@ public class RaceProgressTracker : MonoBehaviour
             }
         }
 
-        // 3. Off-radar edge pointer for next checkpoint
+        // 3. Off-radar edge pointers for next checkpoint & final destination
         if (roadMapEdgeOverlayRect != null)
         {
             nextCpEdgePointer = CreateMapSpriteMarker(roadMapEdgeOverlayRect, "NextCpEdge", mapArrowSprite, Vector2.zero, new Vector2(15f, 15f), new Color(0.0f, 0.96f, 1.0f, 1f));
             nextCpEdgeLabel = CreateMapLabel(nextCpEdgePointer, font, "NEXT", new Vector2(0f, 12f), new Vector2(76f, 14f), 8, new Color(0.4f, 1f, 1f), FontStyle.Bold);
             nextCpEdgePointer.gameObject.SetActive(false);
+
+            destEdgePointer = CreateMapSpriteMarker(roadMapEdgeOverlayRect, "DestEdge", mapArrowSprite, Vector2.zero, new Vector2(16f, 16f), new Color(1.0f, 0.84f, 0.08f, 1f));
+            destEdgeLabel = CreateMapLabel(destEdgePointer, font, "★ DEST", new Vector2(0f, -12f), new Vector2(84f, 14f), 8, new Color(1.0f, 0.88f, 0.25f), FontStyle.Bold);
+            destEdgePointer.gameObject.SetActive(false);
         }
 
         // 4. Directional Player Heading Arrow (always drawn on top)
@@ -2392,6 +2451,19 @@ public class RaceProgressTracker : MonoBehaviour
             }
             string distTag = nextCpDistM >= 1000f ? $"{nextCpDistM / 1000f:0.1}KM" : $"{nextCpDistM:0}M";
             PositionEdgePointer(nextCpEdgePointer, nextCpEdgeLabel, cpNative * zoom + panOffset, halfW, halfH, isFin ? $"FIN {distTag}" : $"NEXT {distTag}");
+
+            // Final destination marker (last checkpoint / FinishLine)
+            RaceBootstrap.CheckpointDef finCp = activeCps[activeCps.Length - 1];
+            Vector2 finNative = WorldToMapPosition(finCp.position.x, finCp.position.z);
+            if (destBeacon != null) destBeacon.anchoredPosition = finNative;
+            if (destEdgePointer != null)
+            {
+                float finDistM = player != null
+                    ? Vector2.Distance(new Vector2(player.transform.position.x, player.transform.position.z), new Vector2(finCp.position.x, finCp.position.z))
+                    : 0f;
+                string finDistTag = finDistM >= 1000f ? $"{finDistM / 1000f:0.1}KM" : $"{finDistM:0}M";
+                PositionEdgePointer(destEdgePointer, destEdgeLabel, finNative * zoom + panOffset, halfW, halfH, $"★ DEST {finDistTag}");
+            }
         }
 
         // Update live competitor dots, ahead/behind status tags, and rank gap summary

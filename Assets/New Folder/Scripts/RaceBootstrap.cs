@@ -343,6 +343,9 @@ public class RaceBootstrap : MonoBehaviour
         AbujaBillboardAdManager.EnsureInstance();
         AsphaltPostProcessManager.EnsureInstance();
         AbujaRush.Rendering.AbujaRenderingManager.EnsureInstance();
+        AbujaRush.Environment.AbujaFullCityLoader.EnsureInstance();
+        AbujaRush.Characters.AbujaFreeRoamController.EnsureInstance();
+        AbujaRush.UI.AbujaIntroAndGarageUI.EnsureInstance();
 
         // Build the full Abuja Grand Circuit world
         RaceWorldBuilder.Build();
@@ -673,16 +676,15 @@ public class RaceBootstrap : MonoBehaviour
             return p;
         }
 
-        // Rival 1: "Super Eagles Green" in left lane
-        CreateRivalCar("RivalCar_SuperEagles", GridPos(-3.4f, -1.5f), new Color(0.01f, 0.52f, 0.22f), 37f);
-        // Rival 2: "Abuja Apex Gold" in right lane
-        CreateRivalCar("RivalCar_AbujaApex", GridPos(3.4f, -3.5f), new Color(1f, 0.72f, 0.08f), 35f);
-        CreateRivalCar("RivalCar_ZumaRock", GridPos(-3.4f, -7.5f), new Color(0.92f, 0.28f, 0.08f), 34f);
-        CreateRivalCar("RivalCar_BlueNile", GridPos(0f, -9.5f), new Color(0.08f, 0.52f, 0.9f), 33f);
-        CreateRivalCar("RivalCar_GreenCity", GridPos(3.4f, -7.5f), new Color(0.62f, 0.2f, 0.82f), 32f);
+        // 5 AI Rivals with distinct driving personalities on the starting grid
+        CreateRivalCar("RivalCar_SuperEagles", GridPos(-3.4f, -1.5f), new Color(0.01f, 0.52f, 0.22f), 37f, RivalCarAI.DriverPersonality.Sprinter);
+        CreateRivalCar("RivalCar_AbujaApex", GridPos(3.4f, -3.5f), new Color(1f, 0.72f, 0.08f), 35f, RivalCarAI.DriverPersonality.ApexCarver);
+        CreateRivalCar("RivalCar_ZumaRock", GridPos(-3.4f, -7.5f), new Color(0.92f, 0.28f, 0.08f), 34f, RivalCarAI.DriverPersonality.AggressiveBlocker);
+        CreateRivalCar("RivalCar_BlueNile", GridPos(0f, -9.5f), new Color(0.08f, 0.52f, 0.9f), 33f, RivalCarAI.DriverPersonality.NitroSpecialist);
+        CreateRivalCar("RivalCar_GreenCity", GridPos(3.4f, -7.5f), new Color(0.62f, 0.2f, 0.82f), 32f, RivalCarAI.DriverPersonality.Balanced);
     }
 
-    static void CreateRivalCar(string name, Vector3 position, Color color, float speed)
+    static void CreateRivalCar(string name, Vector3 position, Color color, float speed, RivalCarAI.DriverPersonality personality = RivalCarAI.DriverPersonality.Balanced)
     {
         if (GameObject.Find(name) != null)
             return;
@@ -702,6 +704,7 @@ public class RaceBootstrap : MonoBehaviour
         RivalCarAI ai = car.AddComponent<RivalCarAI>();
         ai.speed = speed;
         ai.rivalColor = color;
+        ai.personality = personality;
         ai.waypoints = (Vector3[])RaceWorldBuilder.GetDenseRoadWaypoints(ActiveCourseMode).Clone();
     }
 

@@ -56,3 +56,18 @@
   - **Performance**: `AvgFPS=35.0–36.5` (`~27–29 ms`) inside Editor Play Mode on active `Mobile_RPAsset` + live planar reflections + volumetric fog.
   - **Before/After Visual Captures**: Captured `stage2_before_baseline.png` (ALL OFF + Dry) vs `stage2_after_golden_hour.png` (ALL ON + PostRainWet) directly from Play Mode into scratch and inspected both PNGs — zero pink/magenta shaders, zero black screen, clear visual upgrade (golden sky reflection on wet tarmac, warm Fresnel rims on supercar roofline/canopy glass, real soft directional shadow across concrete wall with panel seams, rich dusk sky).
   - **Console Errors**: **0** new runtime/shader/script errors (`groundTruth.consoleErrors: 0`). `SampleScene.unity` remains `isDirty: false`.
+
+## Stages 3–6: Racing System, Full Abuja Offline GIS/DEM/Buildings, Free Roam & Mobile Polish
+- **Date**: 2026-12-26
+- **Stage 3 (Racing System, Traffic Lights & Always-On Radar)**:
+  - Upgraded `RivalCarAI.cs` with `DifficultyLevel` (`Easy`, `Normal`, `Hard`), 5 distinct `DriverPersonality` profiles (`Sprinter`, `ApexCarver`, `AggressiveBlocker`, `NitroSpecialist`, `Balanced`), and off-track spline recovery.
+  - Upgraded `RaceProgressTracker.cs` with Difficulty toggle in Career Select (`PlayerPrefs`), always-visible corner radar + full-screen `[M]` map, 5 distinct rival dot colors (`R1..R5`), explicit gold Final Destination (`★ DEST`) marker + edge pointer, and fixed initial starting-grid placement on the road spline (resolving the spawn-barrier clip).
+  - Extracted 109 real OpenStreetMap `highway=traffic_signals` into `Assets/Resources/AbujaData/abuja_traffic_signals.json` and built `Assets/Scripts/Environment/AbujaTrafficLightSystem.cs` (3-aspect cycling Red/Amber/Green cantilever signals).
+- **Stage 4 (Full Abuja Offline Datasets & Landmarks)**:
+  - Downloaded Copernicus DEM GLO-30 tiles (`N08E007.tif`, `N09E007.tif`), 312,232 OpenStreetMap Overpass elements (`Assets/Data/Map/osm_*.json`), and 686,143 Google Open Buildings v3 footprints (`Assets/Data/Buildings/open_buildings_abuja.csv`).
+  - Baked `Assets/Resources/AbujaData/abuja_city_dem.bytes` (`512x320` float32, origin `472.57m` ASL, range `-182.5m` to `+456.1m`) and `abuja_city_full.json` (1,889 roads, 3,800 buildings, 31 water polygons, 9 landmarks).
+  - Added `AbujaFullCityLoader.cs` (builds Abuja City Gate, National Mosque, National Christian Centre, Millennium Tower, Aso Rock monolith, Jabi Lake basin) and `AbujaWorldImporterTool.cs`.
+- **Stage 5 (Free Roam & Quick Teleport)**:
+  - Added `AbujaFreeRoamController.cs`: `[E]` exit/enter vehicle with articulated third-person driver (`WASD` walk, `Shift` run), and quick district teleports (`[1]` Central Area, `[2]` Maitama, `[3]` Jabi Lake, `[Backspace]` return) gated off during active competitive races.
+- **Stage 6 (Mobile Polish, Graphics Presets, Garage & Intro)**:
+  - Added `AbujaGameSettings.cs` (`Low` / `Medium` / `High` presets + Touch Sensitivity persistence) and `AbujaIntroAndGarageUI.cs` (10s Aso Rock aerial flyover intro, `[G]` Garage & Settings with 4 `VehicleProfileSO` profiles, `[F9]` Data Credits).

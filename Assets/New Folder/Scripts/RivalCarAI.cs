@@ -3,6 +3,11 @@ using UnityEngine;
 [RequireComponent(typeof(Rigidbody))]
 public class RivalCarAI : MonoBehaviour
 {
+    public enum DifficultyLevel { Easy = 0, Normal = 1, Hard = 2 }
+    public enum DriverPersonality { Balanced = 0, Sprinter = 1, ApexCarver = 2, AggressiveBlocker = 3, NitroSpecialist = 4 }
+
+    public static DifficultyLevel ActiveDifficulty = DifficultyLevel.Normal;
+
     [Header("Competitive Asphalt Rival AI")]
     public Vector3[] waypoints;
     public float speed = 46f;              // Base high-speed racing (165 km/h)
@@ -10,6 +15,7 @@ public class RivalCarAI : MonoBehaviour
     public float acceleration = 42f;       // Rapid punchy launch
     public float turnSpeed = 16f;          // Agile apex carving
     public Color rivalColor = Color.blue;
+    public DriverPersonality personality = DriverPersonality.Balanced;
 
     [Header("Aggressive Nitro System")]
     public float nitroCapacity = 4.0f;
@@ -140,8 +146,13 @@ public class RivalCarAI : MonoBehaviour
 
         TrackProgressDistance = GetProgressDistance(transform.position, waypointIndex);
 
-        // --- AGGRESSIVE ASPHALT AI LOGIC ---
-        float targetSpeed = speed;
+        // --- AGGRESSIVE ASPHALT AI LOGIC (Difficulty + Personality) ---
+        float diffMult = ActiveDifficulty == DifficultyLevel.Easy ? 0.84f : (ActiveDifficulty == DifficultyLevel.Hard ? 1.14f : 1.0f);
+        float persMult = personality == DriverPersonality.Sprinter ? 1.04f :
+                         personality == DriverPersonality.ApexCarver ? 1.02f :
+                         personality == DriverPersonality.NitroSpecialist ? 0.99f :
+                         personality == DriverPersonality.AggressiveBlocker ? 1.01f : 1.0f;
+        float targetSpeed = speed * diffMult * persMult;
         float distToPlayer = playerCar != null ? Vector3.Distance(transform.position, playerCar.transform.position) : 999f;
         float playerProgress = RaceProgressTracker.CurrentPlayerProgressDistance;
         float delta = TrackProgressDistance - playerProgress;
@@ -157,15 +168,20 @@ public class RivalCarAI : MonoBehaviour
             }
         }
 
-        // 2. Tactical Overtaking Lane Shifts: Avoid crashing into player's rear, pull out to overtake!
+        // 2. Tactical Overtaking / Blocking Lane Shifts
         laneChangeTimer -= Time.fixedDeltaTime;
         if (laneChangeTimer <= 0f)
         {
-            laneChangeTimer = Random.Range(1.8f, 3.2f);
+            laneChangeTimer = personality == DriverPersonality.ApexCarver ? Random.Range(1.2f, 2.2f) : Random.Range(1.8f, 3.2f);
             if (distToPlayer < 22f && delta < 5f)
             {
-                // Pull out to left or right lane to slingshot past
                 targetLateralOffset = (transform.position.x < playerCar.transform.position.x) ? -3.8f : 3.8f;
+            }
+            else if (personality == DriverPersonality.AggressiveBlocker && distToPlayer < 20f && delta > 1f && delta < 14f && playerCar != null)
+            {
+                // Defend inside line smoothly without slamming
+                Vector3 localP = transform.InverseTransformPoint(playerCar.transform.position);
+                targetLateralOffset = Mathf.Clamp(localP.x, -3.2f, 3.2f);
             }
             else
             {
@@ -177,28 +193,25 @@ public class RivalCarAI : MonoBehaviour
         // 3. Dynamic Nitro Burn: Burn nitro when trailing, launching, or on straights!
         nitroCooldown -= Time.fixedDeltaTime;
         bool wantsNitro = false;
+        float nitroThresh = personality == DriverPersonality.NitroSpecialist ? 0.35f : 0.8f;
 
-        // Launch burst off the starting grid
         if (TrackProgressDistance < 220f && currentNitro > 0.5f)
             wantsNitro = true;
-        // Trailing behind player: burn nitro aggressively to catch up!
-        else if (delta < -8f && currentNitro > 0.8f && nitroCooldown <= 0f)
+        else if (delta < -8f && currentNitro > nitroThresh && nitroCooldown <= 0f)
             wantsNitro = true;
-        // Challenging player for the lead: nitro sprint!
         else if (Mathf.Abs(delta) < 18f && currentNitro > 1.2f && nitroCooldown <= 0f)
             wantsNitro = true;
-        // High-speed straightaway
         else if (direction.magnitude > 50f && currentNitro > 2.0f && nitroCooldown <= 0f)
             wantsNitro = true;
 
         if (wantsNitro && currentNitro > 0.2f)
         {
             isBoosting = true;
-            currentNitro -= Time.fixedDeltaTime * 1.15f;
-            targetSpeed = nitroMaxSpeed;
+            currentNitro -= Time.fixedDeltaTime * (personality == DriverPersonality.NitroSpecialist ? 0.90f : 1.15f);
+            targetSpeed = nitroMaxSpeed * diffMult;
             if (currentNitro <= 0.2f)
             {
-                nitroCooldown = Random.Range(2.5f, 4.0f);
+                nitroCooldown = ActiveDifficulty == DifficultyLevel.Hard ? Random.Range(1.5f, 2.6f) : Random.Range(2.5f, 4.0f);
             }
         }
         else
@@ -207,13 +220,13 @@ public class RivalCarAI : MonoBehaviour
             currentNitro = Mathf.Min(nitroCapacity, currentNitro + Time.fixedDeltaTime * 0.45f);
         }
 
-        // Rivals NEVER slow down when ahead! They push 100% hard to defend the lead!
+        // Rivals NEVER slow down when ahead! They push hard to defend the lead!
         if (delta > 0f)
         {
-            targetSpeed = Mathf.Max(speed, targetSpeed);
+            targetSpeed = Mathf.Max(speed * diffMult * persMult, targetSpeed);
         }
 
-        float effectiveAccel = isBoosting ? (acceleration * 1.6f) : acceleration;
+        float effectiveAccel = (isBoosting ? (acceleration * 1.6f) : acceleration) * diffMult;
         currentSpeed = Mathf.MoveTowards(currentSpeed, targetSpeed, effectiveAccel * Time.fixedDeltaTime);
 
         // Steer towards target waypoint with dynamic lateral lane offset
@@ -223,8 +236,9 @@ public class RivalCarAI : MonoBehaviour
 
         if (finalDir.sqrMagnitude > 0.001f)
         {
+            float effTurn = turnSpeed * (personality == DriverPersonality.ApexCarver ? 1.2f : 1.0f);
             Quaternion desiredRotation = Quaternion.LookRotation(finalDir, Vector3.up);
-            Quaternion nextRot = Quaternion.Slerp(rb.rotation, desiredRotation, turnSpeed * Time.fixedDeltaTime);
+            Quaternion nextRot = Quaternion.Slerp(rb.rotation, desiredRotation, effTurn * Time.fixedDeltaTime);
             Quaternion flatRot = Quaternion.Euler(0f, nextRot.eulerAngles.y, 0f);
             rb.MoveRotation(flatRot);
         }
@@ -234,6 +248,24 @@ public class RivalCarAI : MonoBehaviour
         float roadY = RaceWorldBuilder.GetRoadSurfaceY(newPos.x, newPos.z, 0f) + 0.67f;
         float prevY = rb.position.y;
         newPos.y = Mathf.MoveTowards(prevY, roadY, 18.0f * Time.fixedDeltaTime);
+
+        // Off-track recovery: if pushed > 28m off spline or dropped below terrain, recover smoothly to road centerline
+        float offTrackDist = Vector2.Distance(new Vector2(newPos.x, newPos.z), new Vector2(target.x, target.z));
+        if (offTrackDist > 36f && direction.magnitude > 36f && waypoints.Length > 1)
+        {
+            Vector3 prevWp = waypoints[(waypointIndex - 1 + waypoints.Length) % waypoints.Length];
+            Vector3 seg = flatTarget - new Vector3(prevWp.x, flatTarget.y, prevWp.z);
+            if (seg.sqrMagnitude > 1f)
+            {
+                float proj = Mathf.Clamp01(Vector3.Dot(newPos - prevWp, seg) / seg.sqrMagnitude);
+                Vector3 closest = Vector3.Lerp(prevWp, target, proj);
+                if (Vector2.Distance(new Vector2(newPos.x, newPos.z), new Vector2(closest.x, closest.z)) > 26f)
+                {
+                    newPos = new Vector3(closest.x, RaceWorldBuilder.GetRoadSurfaceY(closest.x, closest.z, 0f) + 0.67f, closest.z);
+                    currentSpeed = Mathf.Min(currentSpeed, 22f);
+                }
+            }
+        }
         rb.MovePosition(newPos);
 
         if (rivalRig != null && rivalRig.stuntVisualRoot != null && currentSpeed > 2f)

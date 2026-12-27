@@ -526,6 +526,13 @@ public static class RaceWorldBuilder
             BuildSpectatorCrowds(root);
         }
 
+        AbujaRush.Environment.AbujaTrafficLightSystem.SpawnIntoWorld(
+            root.transform,
+            GetDenseRoadWaypointsReadOnly(RaceBootstrap.ActiveCourseMode),
+            IsAirportCorridorMode);
+
+        AbujaRush.Environment.AbujaFullCityLoader.EnsureInstance().BuildDistrictLandmarks(root.transform);
+
         DisableLegacySceneRoadObstacles();
     }
 

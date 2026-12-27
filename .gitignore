@@ -48,3 +48,12 @@ ExportedObj/
 # OS junk
 .DS_Store
 Thumbs.db
+
+# Stage 4 raw downloaded GIS/DEM/Buildings caches (re-downloadable via Tools/*.py; keeps repo under GitHub size limits)
+Assets/Data/Terrain/*.tif
+Assets/Data/Terrain/*.tif.meta
+Assets/Data/Buildings/*.csv
+Assets/Data/Buildings/*.csv.meta
+Assets/Data/Map/*.json
+Assets/Data/Map/*.json.meta
+Tools/ob_tiles.geojson
