@@ -70,6 +70,8 @@ public class RaceProgressTracker : MonoBehaviour
     private Text settingsSteerText;
     private Text settingsHapticsText;
     private Text settingsGraphicsText;
+    private Text garageCarTitleText;
+    private RectTransform[] garageStatFills;
     private Button[] careerEventButtons;
     private Image[] careerEventButtonBgs;
     private Text[] careerEventButtonTexts;
@@ -513,7 +515,13 @@ public class RaceProgressTracker : MonoBehaviour
         });
         careerDiffToggleText = diffBtn.GetComponentInChildren<Text>();
 
-        CreateMenuButton(careerTabRaceRoot.transform, font, "CareerStartRaceBtn", "▶   START RACE", new Vector2(0f, -234f), new Vector2(440f, 60f), 22, new Color(0.184f, 0.42f, 1f, 1f), StartCareerEvent);
+        CreateMenuButton(careerTabRaceRoot.transform, font, "CareerStartRaceBtn", "▶   START RACE", new Vector2(-190f, -234f), new Vector2(360f, 60f), 20, new Color(0.184f, 0.42f, 1f, 1f), StartCareerEvent);
+        CreateMenuButton(careerTabRaceRoot.transform, font, "CareerGeoJsonCorridorBtn", "★  NEW GEOJSON MAP (SANI ABACHA)", new Vector2(205f, -234f), new Vector2(390f, 60f), 17, new Color(0.02f, 0.52f, 0.30f, 1f), () =>
+        {
+            AbujaRush.Core.AbujaHaptics.PulseTap();
+            Time.timeScale = 1f;
+            UnityEngine.SceneManagement.SceneManager.LoadScene("AbujaCorridor");
+        });
 
         // --- TAB 1: MULTIPLAYER & CHALLENGES ---
         careerTabMultiRoot = new GameObject("TabMultiRoot", typeof(RectTransform));
@@ -584,20 +592,63 @@ public class RaceProgressTracker : MonoBehaviour
         CreateMenuButton(careerTabMultiRoot.transform, font, "MultiStartRaceBtn", "▶   ENTER TRACK WITH ROOM", new Vector2(145f, -142f), new Vector2(460f, 54f), 19, new Color(0.184f, 0.42f, 1f, 1f), StartCareerEvent);
         CreateMapLabel(multiRt, font, "Tip: Turn on one phone's Hotspot, connect the second phone, tap HOST on one & JOIN on the other!", new Vector2(0f, -226f), new Vector2(960f, 34f), 14, new Color(0.75f, 0.82f, 0.90f), FontStyle.Normal);
 
-        // --- TAB 2: GARAGE & SETTINGS ---
+        // --- TAB 2: ASPHALT-STYLE 3D GARAGE SHOWROOM & SETTINGS ---
         careerTabSettingsRoot = new GameObject("TabSettingsRoot", typeof(RectTransform));
         careerTabSettingsRoot.transform.SetParent(card, false);
         RectTransform setRt = careerTabSettingsRoot.GetComponent<RectTransform>();
         setRt.anchorMin = Vector2.zero; setRt.anchorMax = Vector2.one; setRt.offsetMin = Vector2.zero; setRt.offsetMax = Vector2.zero;
 
-        Button steerBtn = CreateMenuButton(careerTabSettingsRoot.transform, font, "SetSteerBtn", "STEER: TOUCH SIDES", new Vector2(-245f, 96f), new Vector2(460f, 52f), 16, new Color(0.14f, 0.18f, 0.26f, 1f), () =>
+        var showroom = AbujaRush.UI.AbujaGarageShowroom.EnsureInstance();
+
+        // Left: Live 3D Rotating Car Preview
+        CreateMapRect(setRt, "ShowroomFrame", new Vector2(-215f, 36f), new Vector2(538f, 260f), new Color(0.184f, 0.42f, 1f, 0.90f));
+        GameObject carPreviewObj = new GameObject("ShowroomCarPreview", typeof(RectTransform), typeof(RawImage));
+        carPreviewObj.transform.SetParent(setRt, false);
+        RectTransform prt = carPreviewObj.GetComponent<RectTransform>();
+        prt.anchoredPosition = new Vector2(-215f, 36f);
+        prt.sizeDelta = new Vector2(530f, 252f);
+        RawImage previewRaw = carPreviewObj.GetComponent<RawImage>();
+        previewRaw.texture = showroom.ShowroomTexture;
+
+        // Right: Car Title + Asphalt Stat Bars
+        garageCarTitleText = CreateMapLabel(setRt, font, showroom.GetCarTitle(), new Vector2(265f, 144f), new Vector2(410f, 44f), 20, Color.white, FontStyle.Bold);
+        string[] statLabels = { "TOP SPEED", "ACCELERATION", "HANDLING", "NITRO BOOST" };
+        garageStatFills = new RectTransform[4];
+        for (int s = 0; s < 4; s++)
+        {
+            float sy = 96f - s * 46f;
+            CreateMapLabel(setRt, font, statLabels[s], new Vector2(265f, sy + 14f), new Vector2(390f, 22f), 13, new Color(0.70f, 0.78f, 0.92f), FontStyle.Bold);
+            CreateMapRect(setRt, $"StatBg_{s}", new Vector2(265f, sy - 6f), new Vector2(390f, 14f), new Color(0.06f, 0.08f, 0.12f, 1f));
+            RectTransform fill = CreateMapRect(setRt, $"StatFill_{s}", new Vector2(265f, sy - 6f), new Vector2(390f, 14f), new Color(0.184f, 0.42f, 1f, 1f));
+            fill.pivot = new Vector2(0f, 0.5f);
+            fill.anchoredPosition = new Vector2(70f, sy - 6f);
+            garageStatFills[s] = fill;
+        }
+
+        // Car Selector Buttons
+        CreateMenuButton(careerTabSettingsRoot.transform, font, "GaragePrevCarBtn", "◀  PREV CAR", new Vector2(-345f, -124f), new Vector2(245f, 46f), 16, new Color(0.15f, 0.18f, 0.26f, 1f), () =>
+        {
+            AbujaRush.Core.AbujaHaptics.PulseTap();
+            showroom.SelectCar(showroom.SelectedCarIndex - 1, player);
+            UpdateCareerMenuUI();
+        });
+        CreateMenuButton(careerTabSettingsRoot.transform, font, "GarageNextCarBtn", "NEXT CAR  ▶", new Vector2(-85f, -124f), new Vector2(245f, 46f), 16, new Color(0.184f, 0.42f, 1f, 1f), () =>
+        {
+            AbujaRush.Core.AbujaHaptics.PulseTap();
+            showroom.SelectCar(showroom.SelectedCarIndex + 1, player);
+            UpdateCareerMenuUI();
+        });
+        CreateMenuButton(careerTabSettingsRoot.transform, font, "GarageDriveBtn", "▶  DRIVE THIS CAR", new Vector2(265f, -124f), new Vector2(390f, 46f), 17, new Color(0.02f, 0.52f, 0.30f, 1f), StartCareerEvent);
+
+        // Bottom Settings Row
+        Button steerBtn = CreateMenuButton(careerTabSettingsRoot.transform, font, "SetSteerBtn", "STEER: TOUCH SIDES", new Vector2(-370f, -206f), new Vector2(235f, 46f), 14, new Color(0.14f, 0.18f, 0.26f, 1f), () =>
         {
             AbujaRush.Core.AbujaGameSettings.SetTiltSteerEnabled(!PlayerCarController.TiltSteerEnabled);
             UpdateCareerMenuUI();
         });
         settingsSteerText = steerBtn.GetComponentInChildren<Text>();
 
-        Button hapBtn = CreateMenuButton(careerTabSettingsRoot.transform, font, "SetHapticsBtn", "HAPTICS: ON", new Vector2(245f, 96f), new Vector2(460f, 52f), 16, new Color(0.14f, 0.18f, 0.26f, 1f), () =>
+        Button hapBtn = CreateMenuButton(careerTabSettingsRoot.transform, font, "SetHapticsBtn", "HAPTICS: ON", new Vector2(-125f, -206f), new Vector2(225f, 46f), 14, new Color(0.14f, 0.18f, 0.26f, 1f), () =>
         {
             AbujaRush.Core.AbujaGameSettings.SetHapticsEnabled(!AbujaRush.Core.AbujaGameSettings.HapticsEnabled);
             if (AbujaRush.Core.AbujaGameSettings.HapticsEnabled) AbujaRush.Core.AbujaHaptics.PulseTap();
@@ -605,31 +656,20 @@ public class RaceProgressTracker : MonoBehaviour
         });
         settingsHapticsText = hapBtn.GetComponentInChildren<Text>();
 
-        Button touchBtn = CreateMenuButton(careerTabSettingsRoot.transform, font, "CareerTouchBtn", "TOUCH HUD: OFF", new Vector2(-245f, 24f), new Vector2(460f, 52f), 16, new Color(0.14f, 0.18f, 0.26f, 1f), () =>
+        Button touchBtn = CreateMenuButton(careerTabSettingsRoot.transform, font, "CareerTouchBtn", "TOUCH HUD: OFF", new Vector2(120f, -206f), new Vector2(225f, 46f), 14, new Color(0.14f, 0.18f, 0.26f, 1f), () =>
         {
             MobileTouchControls.Instance?.ToggleVisibility();
             UpdateCareerMenuUI();
         });
         careerTouchToggleText = touchBtn.GetComponentInChildren<Text>();
 
-        Button gfxBtn = CreateMenuButton(careerTabSettingsRoot.transform, font, "SetGfxBtn", "GRAPHICS: MEDIUM", new Vector2(245f, 24f), new Vector2(460f, 52f), 16, new Color(0.14f, 0.18f, 0.26f, 1f), () =>
+        Button gfxBtn = CreateMenuButton(careerTabSettingsRoot.transform, font, "SetGfxBtn", "GRAPHICS: MEDIUM", new Vector2(365f, -206f), new Vector2(235f, 46f), 14, new Color(0.14f, 0.18f, 0.26f, 1f), () =>
         {
             int nextP = ((int)AbujaRush.Core.AbujaGameSettings.ActivePreset + 1) % 3;
             AbujaRush.Core.AbujaGameSettings.ApplyGraphicsPreset((AbujaRush.Core.AbujaGameSettings.GraphicsPreset)nextP);
             UpdateCareerMenuUI();
         });
         settingsGraphicsText = gfxBtn.GetComponentInChildren<Text>();
-
-        CreateMenuButton(careerTabSettingsRoot.transform, font, "SetGarage3DBtn", "OPEN VEHICLE SPECS & LIVERY", new Vector2(-245f, -56f), new Vector2(460f, 52f), 16, new Color(0.184f, 0.42f, 1f, 1f), () =>
-        {
-            AbujaRush.UI.AbujaIntroAndGarageUI.EnsureInstance().ToggleGarage();
-        });
-        CreateMenuButton(careerTabSettingsRoot.transform, font, "SetFlyoverBtn", "ASO ROCK AERIAL FLYOVER", new Vector2(245f, -56f), new Vector2(460f, 52f), 16, new Color(0.16f, 0.22f, 0.30f, 1f), () =>
-        {
-            careerMenuOpen = false;
-            EnsureCareerMenuUI();
-            AbujaRush.UI.AbujaIntroAndGarageUI.EnsureInstance().StartAsoRockIntro();
-        });
 
         CreateMapLabel(card, font, "Made by Angel Tech & Media.  •  Made in Nigeria  •  © OpenStreetMap contributors", new Vector2(0f, -295f), new Vector2(1020f, 28f), 13, new Color(0.64f, 0.70f, 0.78f), FontStyle.Normal);
 
@@ -646,6 +686,23 @@ public class RaceProgressTracker : MonoBehaviour
         if (careerTabRaceRoot != null) careerTabRaceRoot.SetActive(activeMenuTab == 0);
         if (careerTabMultiRoot != null) careerTabMultiRoot.SetActive(activeMenuTab == 1);
         if (careerTabSettingsRoot != null) careerTabSettingsRoot.SetActive(activeMenuTab == 2);
+        if (AbujaRush.UI.AbujaGarageShowroom.Instance != null)
+        {
+            var sr = AbujaRush.UI.AbujaGarageShowroom.Instance;
+            sr.SetRenderActive(careerMenuOpen && activeMenuTab == 2);
+            if (garageCarTitleText != null)
+                garageCarTitleText.text = sr.GetCarTitle().ToUpper();
+            if (garageStatFills != null && garageStatFills.Length == 4)
+            {
+                sr.GetCarStats(out float sp, out float ac, out float ha, out float ni);
+                float[] vals = { sp, ac, ha, ni };
+                for (int s = 0; s < 4; s++)
+                {
+                    if (garageStatFills[s] != null)
+                        garageStatFills[s].sizeDelta = new Vector2(Mathf.Lerp(40f, 390f, vals[s]), 14f);
+                }
+            }
+        }
         if (careerTabBgs != null)
         {
             for (int t = 0; t < careerTabBgs.Length; t++)

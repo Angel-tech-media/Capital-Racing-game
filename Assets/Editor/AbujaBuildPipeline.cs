@@ -2,6 +2,7 @@
 using System;
 using System.IO;
 using UnityEditor;
+using UnityEditor.Android;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
 using UnityEngine;
@@ -43,7 +44,30 @@ public static class AbujaBuildPipeline
                 importer.SaveAndReimport();
                 iconTex = AssetDatabase.LoadAssetAtPath<Texture2D>(iconPath);
             }
+            PlayerSettings.SetIcons(NamedBuildTarget.Android, new[] { iconTex }, IconKind.Application);
             PlayerSettings.SetIcons(NamedBuildTarget.Android, new[] { iconTex }, IconKind.Any);
+
+            PlatformIconKind[] androidKinds =
+            {
+                AndroidPlatformIconKind.Adaptive,
+                AndroidPlatformIconKind.Round,
+                AndroidPlatformIconKind.Legacy
+            };
+            foreach (PlatformIconKind kind in androidKinds)
+            {
+                PlatformIcon[] icons = PlayerSettings.GetPlatformIcons(NamedBuildTarget.Android, kind);
+                if (icons != null && icons.Length > 0)
+                {
+                    for (int i = 0; i < icons.Length; i++)
+                    {
+                        if (icons[i].maxLayerCount > 1)
+                            icons[i].SetTextures(iconTex, iconTex);
+                        else
+                            icons[i].SetTextures(iconTex);
+                    }
+                    PlayerSettings.SetPlatformIcons(NamedBuildTarget.Android, kind, icons);
+                }
+            }
         }
 
         AssetDatabase.SaveAssets();
@@ -58,7 +82,7 @@ public static class AbujaBuildPipeline
 
         BuildPlayerOptions options = new BuildPlayerOptions
         {
-            scenes = new[] { ScenePath },
+            scenes = new[] { "Assets/Scenes/AbujaCorridor.unity", ScenePath },
             locationPathName = ApkOutputPath,
             target = BuildTarget.Android,
             options = BuildOptions.None

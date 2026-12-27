@@ -1,14 +1,17 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 public class TouchHoldButton : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IPointerExitHandler
 {
-    public bool IsHeld { get; private set; }
+    public bool IsHeld => heldPointers.Count > 0;
+    public bool releaseOnExit = false;
     public System.Action OnPressed;
     public System.Action OnReleased;
     public System.Action OnDoubleTap;
 
+    private readonly HashSet<int> heldPointers = new HashSet<int>();
     private float lastTapTime = -10f;
     private Image bgImage;
     private Color baseColor;
@@ -25,7 +28,7 @@ public class TouchHoldButton : MonoBehaviour, IPointerDownHandler, IPointerUpHan
 
     public void OnPointerDown(PointerEventData eventData)
     {
-        IsHeld = true;
+        heldPointers.Add(eventData.pointerId);
         if (bgImage != null)
             bgImage.color = pressedColor;
 
@@ -46,12 +49,18 @@ public class TouchHoldButton : MonoBehaviour, IPointerDownHandler, IPointerUpHan
 
     public void OnPointerUp(PointerEventData eventData)
     {
-        Release();
+        heldPointers.Remove(eventData.pointerId);
+        if (heldPointers.Count == 0)
+            Release();
     }
 
     public void OnPointerExit(PointerEventData eventData)
     {
-        Release();
+        if (!releaseOnExit)
+            return;
+        heldPointers.Remove(eventData.pointerId);
+        if (heldPointers.Count == 0)
+            Release();
     }
 
     void OnDisable()
@@ -61,13 +70,12 @@ public class TouchHoldButton : MonoBehaviour, IPointerDownHandler, IPointerUpHan
 
     public void Release()
     {
-        if (!IsHeld)
-            return;
-
-        IsHeld = false;
+        bool wasHeld = heldPointers.Count > 0;
+        heldPointers.Clear();
         if (bgImage != null)
             bgImage.color = baseColor;
-        OnReleased?.Invoke();
+        if (wasHeld)
+            OnReleased?.Invoke();
     }
 }
 
@@ -105,6 +113,12 @@ public class MobileTouchControls : MonoBehaviour
     {
         if (canvas == null)
             return;
+
+        if (Object.FindFirstObjectByType<EventSystem>() == null)
+        {
+            GameObject evObj = new GameObject("EventSystem", typeof(EventSystem), typeof(StandaloneInputModule));
+            Object.DontDestroyOnLoad(evObj);
+        }
 
         MobileTouchControls existing = canvas.GetComponent<MobileTouchControls>();
         if (existing == null)
@@ -333,6 +347,31 @@ public class MobileTouchControls : MonoBehaviour
         {
             bool leftHeld = (steerLeftBtn != null && steerLeftBtn.IsHeld) || (wholeLeftSteerZone != null && wholeLeftSteerZone.IsHeld);
             bool rightHeld = (steerRightBtn != null && steerRightBtn.IsHeld) || (wholeRightSteerZone != null && wholeRightSteerZone.IsHeld);
+
+            // Direct multi-touch screen-half fallback so sliding/multi-finger touches never drop steering
+            if (Input.touchCount > 0 && EventSystem.current != null)
+            {
+                float halfW = Screen.width * 0.5f;
+                for (int t = 0; t < Input.touchCount; t++)
+                {
+                    Touch touch = Input.GetTouch(t);
+                    if (touch.phase == TouchPhase.Ended || touch.phase == TouchPhase.Canceled)
+                        continue;
+                    // Ignore touches over top HUD bar or bottom-right Brake/Nitro/Drift buttons
+                    if (touch.position.y > Screen.height * 0.82f)
+                        continue;
+                    if (brakeBtn != null && RectTransformUtility.RectangleContainsScreenPoint(brakeBtn.GetComponent<RectTransform>(), touch.position))
+                        continue;
+                    if (nitroBtn != null && RectTransformUtility.RectangleContainsScreenPoint(nitroBtn.GetComponent<RectTransform>(), touch.position))
+                        continue;
+                    if (driftBtn != null && RectTransformUtility.RectangleContainsScreenPoint(driftBtn.GetComponent<RectTransform>(), touch.position))
+                        continue;
+
+                    if (touch.position.x < halfW) leftHeld = true;
+                    else rightHeld = true;
+                }
+            }
+
             if (leftHeld && !rightHeld) steer -= 1f;
             if (rightHeld && !leftHeld) steer += 1f;
             steer = Mathf.Clamp(steer * AbujaRush.Core.AbujaGameSettings.TouchSensitivity, -1.25f, 1.25f);
