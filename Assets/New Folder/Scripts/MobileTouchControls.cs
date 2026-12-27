@@ -86,7 +86,11 @@ public class MobileTouchControls : MonoBehaviour
             manualOverrideSet = true;
         visible = show;
         if (controlsRoot != null)
+        {
             controlsRoot.SetActive(show);
+            if (show)
+                controlsRoot.transform.SetAsLastSibling();
+        }
 
         PlayerCarController.AutoAccelerateMobile = show && autoAccelerate;
     }
@@ -219,6 +223,12 @@ public class MobileTouchControls : MonoBehaviour
         EnsureRefs();
         if (player == null)
             return;
+
+        if (visible && controlsRoot != null && !controlsRoot.activeSelf)
+        {
+            controlsRoot.SetActive(true);
+            controlsRoot.transform.SetAsLastSibling();
+        }
 
         if (!visible || !player.controlsEnabled || Time.timeScale <= 0.01f)
         {

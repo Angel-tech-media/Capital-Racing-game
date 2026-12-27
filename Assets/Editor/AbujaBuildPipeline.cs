@@ -30,7 +30,7 @@ public static class AbujaBuildPipeline
         PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
         PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel25;
         PlayerSettings.Android.targetSdkVersion = (AndroidSdkVersions)35;
-        PlayerSettings.Android.bundleVersionCode = 6;
+        PlayerSettings.Android.bundleVersionCode = 7;
 
         const string iconPath = "Assets/Art/app_icon.png";
         Texture2D iconTex = AssetDatabase.LoadAssetAtPath<Texture2D>(iconPath);

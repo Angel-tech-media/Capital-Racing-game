@@ -28,6 +28,7 @@ public class RaceBootstrap : MonoBehaviour
     }
 
     public static RaceCourseMode ActiveCourseMode = RaceCourseMode.AbujaGrandCircuit_7_02KM;
+    public static bool AutoStartFromCorridor = false;
 
     public static Vector3 LifeCampLoopCenter = new Vector3(-1450f, 0.75f, 1950f);
     public const float LifeCampLoopRadiusX = 205f;
@@ -341,6 +342,27 @@ public class RaceBootstrap : MonoBehaviour
             return;
 
         EnsureRealGisCoursesLoaded();
+
+        int corridorTarget = PlayerPrefs.GetInt("AbujaCorridor_TargetMode", -1);
+        if (corridorTarget >= 0)
+        {
+            PlayerPrefs.DeleteKey("AbujaCorridor_TargetMode");
+            PlayerPrefs.Save();
+            RaceCourseMode[] modeMap =
+            {
+                RaceCourseMode.LifeCampRoundaboutDrift,
+                RaceCourseMode.BanexToKadoSprint,
+                RaceCourseMode.JabiLakeSprint_1_57KM,
+                RaceCourseMode.AbujaCBDSprint_1_65KM,
+                RaceCourseMode.AbujaGrandCircuit_7_02KM
+            };
+            if (corridorTarget < modeMap.Length)
+            {
+                ActiveCourseMode = modeMap[corridorTarget];
+                AutoStartFromCorridor = true;
+            }
+        }
+
         Application.targetFrameRate = 60;
         Screen.sleepTimeout = SleepTimeout.NeverSleep;
         QualitySettings.shadowDistance = Application.isMobilePlatform ? 75f : 130f;

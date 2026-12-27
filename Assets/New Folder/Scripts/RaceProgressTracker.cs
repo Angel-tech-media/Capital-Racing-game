@@ -138,6 +138,12 @@ public class RaceProgressTracker : MonoBehaviour
     {
         if (isGamePaused)
             TogglePauseGame();
+        if (Application.CanStreamedLevelBeLoaded("AbujaCorridor"))
+        {
+            Time.timeScale = 1f;
+            UnityEngine.SceneManagement.SceneManager.LoadScene("AbujaCorridor");
+            return;
+        }
         OpenCareerMenu();
     }
 
@@ -173,12 +179,10 @@ public class RaceProgressTracker : MonoBehaviour
         careerCredits = PlayerPrefs.GetInt("AbujaStreetRace_CareerCredits", 2500);
         RivalCarAI.ActiveDifficulty = (RivalCarAI.DifficultyLevel)Mathf.Clamp(PlayerPrefs.GetInt("AbujaStreetRace_Difficulty", 1), 0, 2);
         careerUnlockedEvent = CareerEventModes.Length - 1;
-        int corridorTargetMode = PlayerPrefs.GetInt("AbujaCorridor_TargetMode", -1);
-        if (corridorTargetMode >= 0 && corridorTargetMode < CareerEventModes.Length)
+        if (RaceBootstrap.AutoStartFromCorridor)
         {
-            PlayerPrefs.DeleteKey("AbujaCorridor_TargetMode");
-            PlayerPrefs.Save();
-            selectedCareerEvent = CareerEventModes[corridorTargetMode];
+            RaceBootstrap.AutoStartFromCorridor = false;
+            selectedCareerEvent = RaceBootstrap.ActiveCourseMode;
             StartCareerEvent();
             if (MobileTouchControls.Instance != null)
                 MobileTouchControls.Instance.SetTouchVisible(true, false);
