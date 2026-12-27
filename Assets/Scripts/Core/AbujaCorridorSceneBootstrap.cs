@@ -326,9 +326,8 @@ namespace AbujaRush.Core
 
             finishBannerObj = new GameObject("CorridorFinishArch");
             finishBannerObj.transform.SetPositionAndRotation(finishLinePos, finRot);
-            Shader unlit = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color");
-            Material pillarMat = new Material(unlit) { color = new Color(0.18f, 0.86f, 0.52f) };
-            Material bannerMat = new Material(unlit) { color = new Color(0.08f, 0.10f, 0.14f) };
+            Material pillarMat = AbujaCorridorSceneBootstrap.SafeMat(new Color(0.18f, 0.86f, 0.52f), true);
+            Material bannerMat = AbujaCorridorSceneBootstrap.SafeMat(new Color(0.08f, 0.10f, 0.14f), true);
 
             GameObject leftP = GameObject.CreatePrimitive(PrimitiveType.Cube);
             leftP.transform.SetParent(finishBannerObj.transform, false);
@@ -819,8 +818,7 @@ namespace AbujaRush.Core
             if (roads == null) return;
 
             GameObject railParent = new GameObject(pieceName + "_Guardrails");
-            Shader lit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
-            Material railMat = new Material(lit) { color = new Color(0.76f, 0.78f, 0.82f) };
+            Material railMat = SafeMat(new Color(0.76f, 0.78f, 0.82f), false);
 
             int maxRoads = Mathf.Min(roads.childCount, 280);
             for (int r = 0; r < maxRoads; r++)
@@ -957,8 +955,7 @@ namespace AbujaRush.Core
             tex.wrapMode = TextureWrapMode.Repeat;
             tex.Apply();
 
-            Shader lit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
-            Material mat = new Material(lit);
+            Material mat = SafeMat(Color.white, false);
             mat.mainTexture = tex;
             mat.mainTextureScale = new Vector2(3f, 3f);
             if (mat.HasProperty("_BaseMap"))
@@ -979,11 +976,10 @@ namespace AbujaRush.Core
                 return;
 
             GameObject root = new GameObject("AbujaCorridorStreetProps");
-            Shader lit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
-            Material poleMat = new Material(lit) { color = new Color(0.28f, 0.30f, 0.34f) };
-            Material trunkMat = new Material(lit) { color = new Color(0.36f, 0.26f, 0.18f) };
-            Material leafMat = new Material(lit) { color = new Color(0.10f, 0.42f, 0.16f) };
-            Material lampMat = new Material(Shader.Find("Universal Render Pipeline/Unlit") ?? lit) { color = new Color(1f, 0.92f, 0.72f) };
+            Material poleMat = SafeMat(new Color(0.28f, 0.30f, 0.34f), false);
+            Material trunkMat = SafeMat(new Color(0.36f, 0.26f, 0.18f), false);
+            Material leafMat = SafeMat(new Color(0.10f, 0.42f, 0.16f), false);
+            Material lampMat = SafeMat(new Color(1f, 0.92f, 0.72f), true);
 
             Vector3[] v = roadMf.sharedMesh.vertices;
             int step = Mathf.Max(2, (v.Length / 2) / 18 * 2);
@@ -1083,7 +1079,7 @@ namespace AbujaRush.Core
 
             candidates.Sort((a, b) => a.distSq.CompareTo(b.distSq));
             var placedPositions = new System.Collections.Generic.List<Vector3>();
-            Material plateMat = new Material(Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Standard")) { color = new Color(0.06f, 0.08f, 0.12f) };
+            Material plateMat = SafeMat(new Color(0.06f, 0.08f, 0.12f), true);
 
             int spawned = 0;
             for (int i = 0; i < candidates.Count && spawned < 120; i++)
@@ -1119,6 +1115,25 @@ namespace AbujaRush.Core
                 lblGo.AddComponent<CorridorBillboardLabel>();
                 spawned++;
             }
+        }
+        public static Material SafeMat(Color color, bool unlit)
+        {
+            Shader s = unlit
+                ? (Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Sprites/Default"))
+                : (Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Sprites/Default"));
+            Material m;
+            if (s != null)
+            {
+                m = new Material(s);
+            }
+            else
+            {
+                GameObject tmp = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                m = new Material(tmp.GetComponent<Renderer>().sharedMaterial);
+                Object.DestroyImmediate(tmp);
+            }
+            m.color = color;
+            return m;
         }
     }
 

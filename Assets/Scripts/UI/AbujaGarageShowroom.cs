@@ -64,8 +64,9 @@ namespace AbujaRush.UI
             plinth.transform.localPosition = new Vector3(0f, -0.15f, 0f);
             plinth.transform.localScale = new Vector3(6.2f, 0.15f, 6.2f);
             Destroy(plinth.GetComponent<Collider>());
-            Shader litShader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
-            Material plinthMat = new Material(litShader) { color = new Color(0.08f, 0.095f, 0.13f) };
+            Shader litShader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Sprites/Default");
+            Material plinthMat = litShader != null ? new Material(litShader) : new Material(plinth.GetComponent<Renderer>().sharedMaterial);
+            plinthMat.color = new Color(0.08f, 0.095f, 0.13f);
             if (plinthMat.HasProperty("_Smoothness")) plinthMat.SetFloat("_Smoothness", 0.72f);
             plinth.GetComponent<Renderer>().sharedMaterial = plinthMat;
 
@@ -75,9 +76,10 @@ namespace AbujaRush.UI
             ring.transform.SetParent(stageRoot.transform, false);
             ring.transform.localPosition = new Vector3(0f, -0.22f, 0f);
             ring.transform.localScale = new Vector3(6.45f, 0.06f, 6.45f);
-            Destroy(ring.GetComponent<Collider>());
-            Shader unlitShader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color");
-            Material ringMat = new Material(unlitShader) { color = new Color(0.184f, 0.42f, 1f) };
+            DestroyImmediate(ring.GetComponent<Collider>());
+            Shader unlitShader = Shader.Find("Universal Render Pipeline/Unlit") ?? litShader;
+            Material ringMat = unlitShader != null ? new Material(unlitShader) : new Material(ring.GetComponent<Renderer>().sharedMaterial);
+            ringMat.color = new Color(0.184f, 0.42f, 1f);
             ring.GetComponent<Renderer>().sharedMaterial = ringMat;
 
             GameObject pivotObj = new GameObject("TurntablePivot");

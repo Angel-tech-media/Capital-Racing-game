@@ -27,8 +27,21 @@ namespace AbujaRush.Vehicles
             };
             mirrorRT.Create();
 
-            Shader unlitShader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Texture");
-            mirrorMat = new Material(unlitShader);
+            Shader unlitShader = Shader.Find("Universal Render Pipeline/Unlit")
+                ?? Shader.Find("Universal Render Pipeline/Lit")
+                ?? Shader.Find("Sprites/Default")
+                ?? Shader.Find("UI/Default");
+            if (unlitShader == null)
+            {
+                GameObject tmp = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                var tmpRend = tmp.GetComponent<Renderer>();
+                mirrorMat = new Material(tmpRend.sharedMaterial);
+                DestroyImmediate(tmp);
+            }
+            else
+            {
+                mirrorMat = new Material(unlitShader);
+            }
             mirrorMat.mainTexture = mirrorRT;
             // Flip U horizontally so the reflection reads like a real car mirror
             mirrorMat.mainTextureScale = new Vector2(-1f, 1f);
