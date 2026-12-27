@@ -29,6 +29,8 @@ public class TouchHoldButton : MonoBehaviour, IPointerDownHandler, IPointerUpHan
         if (bgImage != null)
             bgImage.color = pressedColor;
 
+        AbujaRush.Core.AbujaHaptics.PulseTap();
+
         if (Time.unscaledTime - lastTapTime < 0.36f)
         {
             OnDoubleTap?.Invoke();
@@ -77,6 +79,8 @@ public class MobileTouchControls : MonoBehaviour
     private bool visible;
     private bool manualOverrideSet;
 
+    private TouchHoldButton wholeLeftSteerZone;
+    private TouchHoldButton wholeRightSteerZone;
     private TouchHoldButton steerLeftBtn;
     private TouchHoldButton steerRightBtn;
     private TouchHoldButton driftBtn;
@@ -88,6 +92,8 @@ public class MobileTouchControls : MonoBehaviour
     private Text nitroLabel;
     private Text autoGasLabel;
     private Image autoGasBg;
+    private Text steerModeLabel;
+    private Image steerModeBg;
 
     private PlayerCarController player;
     private RaceProgressTracker tracker;
@@ -122,6 +128,7 @@ public class MobileTouchControls : MonoBehaviour
             PlayerCarController.AutoAccelerateMobile = false;
 
         UpdateAutoGasButtonText();
+        UpdateSteerModeVisuals();
     }
 
     public void ToggleVisibility()
@@ -147,68 +154,77 @@ public class MobileTouchControls : MonoBehaviour
         // Ensure touch layer sits above background HUD text without blocking Pause / Career overlays created later
         // (Pause, Career, and Scoreboard panels are children at higher sibling index)
 
-        // --- BOTTOM LEFT: STEER LEFT, STEER RIGHT, DRIFT/360 ---
-        Color steerCol = new Color(0.05f, 0.14f, 0.22f, 0.72f);
-        Color steerActive = new Color(0.08f, 0.55f, 0.85f, 0.92f);
-        steerLeftBtn = CreateHoldButton(controlsRoot.transform, useFont, "BtnSteerLeft", "◀", new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(30f, 184f), new Vector2(158f, 132f), 42, steerCol, steerActive);
-        steerRightBtn = CreateHoldButton(controlsRoot.transform, useFont, "BtnSteerRight", "▶", new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(204f, 184f), new Vector2(158f, 132f), 42, steerCol, steerActive);
+        // --- ASPHALT WHOLE-SCREEN LEFT / RIGHT STEERING ZONES (behind all action buttons) ---
+        Color zoneIdle = new Color(0f, 0f, 0f, 0f);
+        Color zoneActive = new Color(0.18f, 0.42f, 1f, 0.08f);
+        wholeLeftSteerZone = CreateFullZoneButton(controlsRoot.transform, "WholeLeftSteerZone", new Vector2(0f, 0f), new Vector2(0.5f, 1f), zoneIdle, zoneActive);
+        wholeRightSteerZone = CreateFullZoneButton(controlsRoot.transform, "WholeRightSteerZone", new Vector2(0.5f, 0f), new Vector2(1f, 1f), zoneIdle, zoneActive);
+
+        // --- BOTTOM LEFT: VISUAL CHEVRONS + DRIFT/360 ---
+        Color steerCol = new Color(0.05f, 0.14f, 0.22f, 0.56f);
+        Color steerActive = new Color(0.08f, 0.55f, 0.85f, 0.90f);
+        steerLeftBtn = CreateHoldButton(controlsRoot.transform, useFont, "BtnSteerLeft", "◀", new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(30f, 184f), new Vector2(138f, 118f), 40, steerCol, steerActive);
+        steerRightBtn = CreateHoldButton(controlsRoot.transform, useFont, "BtnSteerRight", "▶", new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(184f, 184f), new Vector2(138f, 118f), 40, steerCol, steerActive);
 
         Color driftCol = new Color(0.28f, 0.18f, 0.04f, 0.80f);
         Color driftActive = new Color(1f, 0.65f, 0.08f, 0.96f);
-        driftBtn = CreateHoldButton(controlsRoot.transform, useFont, "BtnDriftSpin", "DRIFT\n<size=14>2x TAP: 360°</size>", new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(30f, 328f), new Vector2(195f, 88f), 21, driftCol, driftActive);
+        driftBtn = CreateHoldButton(controlsRoot.transform, useFont, "BtnDriftSpin", "DRIFT\n<size=14>2x TAP: 360°</size>", new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(30f, 316f), new Vector2(195f, 84f), 21, driftCol, driftActive);
         driftBtn.OnDoubleTap = () =>
         {
             EnsureRefs();
             if (player != null && player.controlsEnabled)
+            {
+                AbujaRush.Core.AbujaHaptics.PulseDriftStart();
                 player.TriggerSpin360();
+            }
         };
 
-        // --- BOTTOM RIGHT: NITRO / SHOCKWAVE, BRAKE, AUTO/GAS ---
+        // --- BOTTOM RIGHT: NITRO / SHOCKWAVE, BRAKE, AUTO/GAS, STEER MODE ---
         Color nitroCol = new Color(0.02f, 0.34f, 0.48f, 0.84f);
         Color nitroActive = new Color(0.75f, 0.15f, 1f, 0.98f);
         nitroBtn = CreateHoldButton(controlsRoot.transform, useFont, "BtnNitroShock", "⚡ NITRO\n<size=14>2x TAP: SHOCKWAVE</size>", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-30f, 184f), new Vector2(200f, 132f), 24, nitroCol, nitroActive);
         nitroBg = nitroBtn.GetComponent<Image>();
         nitroLabel = nitroBtn.GetComponentInChildren<Text>();
+        nitroBtn.OnPressed = () => AbujaRush.Core.AbujaHaptics.PulseNitro();
         nitroBtn.OnDoubleTap = () =>
         {
             EnsureRefs();
             if (player != null && player.controlsEnabled)
+            {
+                AbujaRush.Core.AbujaHaptics.PulseShockwave();
                 player.TriggerShockwave();
+            }
         };
 
         Color brakeCol = new Color(0.45f, 0.06f, 0.08f, 0.80f);
         Color brakeActive = new Color(0.92f, 0.15f, 0.18f, 0.96f);
-        brakeBtn = CreateHoldButton(controlsRoot.transform, useFont, "BtnBrake", "BRAKE", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-246f, 184f), new Vector2(126f, 92f), 20, brakeCol, brakeActive);
+        brakeBtn = CreateHoldButton(controlsRoot.transform, useFont, "BtnBrake", "BRAKE\n<size=11>+SIDE: DRIFT</size>", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-246f, 184f), new Vector2(134f, 92f), 19, brakeCol, brakeActive);
 
         Color gasCol = new Color(0.02f, 0.35f, 0.18f, 0.82f);
         Color gasActive = new Color(0.05f, 0.78f, 0.38f, 0.96f);
-        gasBtn = CreateHoldButton(controlsRoot.transform, useFont, "BtnAutoGas", "AUTO: ON", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-246f, 290f), new Vector2(126f, 68f), 16, gasCol, gasActive);
+        gasBtn = CreateHoldButton(controlsRoot.transform, useFont, "BtnAutoGas", "AUTO: ON", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-246f, 290f), new Vector2(134f, 62f), 15, gasCol, gasActive);
         autoGasBg = gasBtn.GetComponent<Image>();
         autoGasLabel = gasBtn.GetComponentInChildren<Text>();
+        gasBtn.gameObject.SetActive(false); // Managed cleanly in Pause / Settings to keep driving HUD uncluttered
         gasBtn.OnDoubleTap = () =>
         {
             PlayerCarController.AutoAccelerateMobile = !PlayerCarController.AutoAccelerateMobile;
             UpdateAutoGasButtonText();
         };
 
-        // --- TOP CENTER QUICK ACTION BAR ---
+        // --- CLEAN TOP-RIGHT GRAPHITE HUD BAR (ONLY MAP, CAM, PAUSE) ---
         GameObject topBar = new GameObject("TopTouchActionBar", typeof(RectTransform));
         topBar.transform.SetParent(controlsRoot.transform, false);
         RectTransform barRt = topBar.GetComponent<RectTransform>();
-        barRt.anchorMin = new Vector2(0.5f, 1f);
-        barRt.anchorMax = new Vector2(0.5f, 1f);
-        barRt.pivot = new Vector2(0.5f, 1f);
-        barRt.anchoredPosition = new Vector2(105f, -18f);
-        barRt.sizeDelta = new Vector2(680f, 52f);
+        barRt.anchorMin = new Vector2(1f, 1f);
+        barRt.anchorMax = new Vector2(1f, 1f);
+        barRt.pivot = new Vector2(1f, 1f);
+        barRt.anchoredPosition = new Vector2(-22f, -18f);
+        barRt.sizeDelta = new Vector2(280f, 48f);
 
-        CreateActionButton(topBar.transform, useFont, "TouchMapBtn", "MAP", new Vector2(-294f, 0f), new Vector2(78f, 44f), () => { EnsureRefs(); tracker?.ToggleFullScreenMap(); });
-        CreateActionButton(topBar.transform, useFont, "TouchCamBtn", "CAM", new Vector2(-210f, 0f), new Vector2(78f, 44f), () => { EnsureRefs(); camFollow?.ToggleCameraView(); });
-        CreateActionButton(topBar.transform, useFont, "TouchChatBtn", "CHAT", new Vector2(-126f, 0f), new Vector2(78f, 44f), () => { AbujaRaceChatManager.Instance?.ToggleChatComposer(); });
-        CreateActionButton(topBar.transform, useFont, "TouchJumpBtn", "JUMP", new Vector2(-42f, 0f), new Vector2(78f, 44f), () => { EnsureRefs(); player?.TeleportToBridge(); });
-        CreateActionButton(topBar.transform, useFont, "TouchSkyBtn", "SKY", new Vector2(42f, 0f), new Vector2(78f, 44f), () => { EnsureRefs(); player?.CycleTimeOfDay(); });
-        CreateActionButton(topBar.transform, useFont, "TouchRadioBtn", "RADIO", new Vector2(126f, 0f), new Vector2(78f, 44f), () => { AbujaRadioManager.Instance?.CycleStation(1); });
-        CreateActionButton(topBar.transform, useFont, "TouchGarageBtn", "GARAGE", new Vector2(210f, 0f), new Vector2(78f, 44f), () => { AbujaRush.UI.AbujaIntroAndGarageUI.EnsureInstance().ToggleGarage(); });
-        CreateActionButton(topBar.transform, useFont, "TouchPauseBtn", "PAUSE", new Vector2(294f, 0f), new Vector2(78f, 44f), () => { EnsureRefs(); tracker?.TogglePauseFromUI(); });
+        CreateActionButton(topBar.transform, useFont, "TouchMapBtn", "MAP", new Vector2(-94f, 0f), new Vector2(84f, 44f), () => { EnsureRefs(); tracker?.ToggleFullScreenMap(); });
+        CreateActionButton(topBar.transform, useFont, "TouchCamBtn", "CAM", new Vector2(-2f, 0f), new Vector2(84f, 44f), () => { EnsureRefs(); camFollow?.ToggleCameraView(); });
+        CreateActionButton(topBar.transform, useFont, "TouchPauseBtn", "PAUSE", new Vector2(90f, 0f), new Vector2(88f, 44f), () => { EnsureRefs(); tracker?.TogglePauseFromUI(); });
 
         if (!manualOverrideSet)
         {
@@ -218,6 +234,45 @@ public class MobileTouchControls : MonoBehaviour
         if (visible)
             PlayerCarController.AutoAccelerateMobile = true;
         UpdateAutoGasButtonText();
+        UpdateSteerModeVisuals();
+    }
+
+    void CreateSteerModeToggle(Transform parent, Font font)
+    {
+        GameObject go = new GameObject("BtnSteerMode", typeof(RectTransform), typeof(Image), typeof(Button));
+        go.transform.SetParent(parent, false);
+        RectTransform rt = go.GetComponent<RectTransform>();
+        rt.anchorMin = new Vector2(1f, 0f);
+        rt.anchorMax = new Vector2(1f, 0f);
+        rt.pivot = new Vector2(1f, 0f);
+        rt.anchoredPosition = new Vector2(-30f, 326f);
+        rt.sizeDelta = new Vector2(200f, 44f);
+
+        steerModeBg = go.GetComponent<Image>();
+        Button btn = go.GetComponent<Button>();
+        btn.targetGraphic = steerModeBg;
+        btn.onClick.AddListener(() =>
+        {
+            AbujaRush.Core.AbujaHaptics.PulseTap();
+            AbujaRush.Core.AbujaGameSettings.SetTiltSteerEnabled(!PlayerCarController.TiltSteerEnabled);
+            UpdateSteerModeVisuals();
+        });
+        steerModeLabel = CreateButtonText(go.transform, font, "STEER: TOUCH", 14);
+        go.SetActive(false); // Controlled cleanly from Main Menu & Pause Settings to keep driving HUD uncluttered
+    }
+
+    void UpdateSteerModeVisuals()
+    {
+        bool tilt = PlayerCarController.TiltSteerEnabled;
+        if (steerModeLabel != null)
+            steerModeLabel.text = tilt ? "STEER: TILT (GYRO)" : "STEER: TOUCH SIDES";
+        if (steerModeBg != null)
+            steerModeBg.color = tilt ? new Color(0.18f, 0.42f, 1f, 0.88f) : new Color(0.07f, 0.12f, 0.24f, 0.84f);
+
+        if (wholeLeftSteerZone != null) wholeLeftSteerZone.gameObject.SetActive(!tilt);
+        if (wholeRightSteerZone != null) wholeRightSteerZone.gameObject.SetActive(!tilt);
+        if (steerLeftBtn != null) steerLeftBtn.gameObject.SetActive(!tilt);
+        if (steerRightBtn != null) steerRightBtn.gameObject.SetActive(!tilt);
     }
 
     void UpdateAutoGasButtonText()
@@ -264,13 +319,30 @@ public class MobileTouchControls : MonoBehaviour
             return;
         }
 
-        float steer = 0f;
-        if (steerLeftBtn != null && steerLeftBtn.IsHeld) steer -= 1f;
-        if (steerRightBtn != null && steerRightBtn.IsHeld) steer += 1f;
-        steer = Mathf.Clamp(steer * AbujaRush.Core.AbujaGameSettings.TouchSensitivity, -1.25f, 1.25f);
+        if (wholeLeftSteerZone != null && wholeLeftSteerZone.gameObject.activeSelf == PlayerCarController.TiltSteerEnabled)
+            UpdateSteerModeVisuals();
 
-        bool brake = brakeBtn != null && brakeBtn.IsHeld;
-        bool drift = driftBtn != null && driftBtn.IsHeld;
+        float steer = 0f;
+        if (PlayerCarController.TiltSteerEnabled)
+        {
+            float tiltX = Input.acceleration.x;
+            if (Mathf.Abs(tiltX) > 0.07f)
+                steer = Mathf.Clamp(tiltX * 2.2f * AbujaRush.Core.AbujaGameSettings.TouchSensitivity, -1.25f, 1.25f);
+        }
+        else
+        {
+            bool leftHeld = (steerLeftBtn != null && steerLeftBtn.IsHeld) || (wholeLeftSteerZone != null && wholeLeftSteerZone.IsHeld);
+            bool rightHeld = (steerRightBtn != null && steerRightBtn.IsHeld) || (wholeRightSteerZone != null && wholeRightSteerZone.IsHeld);
+            if (leftHeld && !rightHeld) steer -= 1f;
+            if (rightHeld && !leftHeld) steer += 1f;
+            steer = Mathf.Clamp(steer * AbujaRush.Core.AbujaGameSettings.TouchSensitivity, -1.25f, 1.25f);
+        }
+
+        bool rawBrake = brakeBtn != null && brakeBtn.IsHeld;
+        // Asphalt mechanic: holding Brake while touching Left/Right (or tilting) initiates a drift in that direction
+        bool asphaltBrakeDrift = rawBrake && Mathf.Abs(steer) > 0.15f && player.ForwardSpeed > 6f;
+        bool drift = (driftBtn != null && driftBtn.IsHeld) || asphaltBrakeDrift;
+        bool brake = rawBrake && !asphaltBrakeDrift;
         bool nitro = nitroBtn != null && nitroBtn.IsHeld;
         float throttle = (gasBtn != null && gasBtn.IsHeld) ? 1f : 0f;
 
@@ -287,6 +359,25 @@ public class MobileTouchControls : MonoBehaviour
             else
                 nitroBg.color = new Color(0.02f, 0.34f, 0.48f, 0.84f);
         }
+    }
+
+    static TouchHoldButton CreateFullZoneButton(Transform parent, string name, Vector2 anchorMin, Vector2 anchorMax, Color normalColor, Color pressedColor)
+    {
+        GameObject go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(TouchHoldButton));
+        go.transform.SetParent(parent, false);
+        RectTransform rt = go.GetComponent<RectTransform>();
+        rt.anchorMin = anchorMin;
+        rt.anchorMax = anchorMax;
+        rt.offsetMin = Vector2.zero;
+        rt.offsetMax = Vector2.zero;
+
+        Image img = go.GetComponent<Image>();
+        img.color = normalColor;
+        img.raycastTarget = true;
+
+        TouchHoldButton btn = go.GetComponent<TouchHoldButton>();
+        btn.InitializeVisuals(img, normalColor, pressedColor);
+        return btn;
     }
 
     static TouchHoldButton CreateHoldButton(Transform parent, Font font, string name, string label, Vector2 anchor, Vector2 pivot, Vector2 anchoredPos, Vector2 size, int fontSize, Color normalColor, Color pressedColor)
@@ -325,14 +416,14 @@ public class MobileTouchControls : MonoBehaviour
         rt.sizeDelta = size;
 
         Image img = go.GetComponent<Image>();
-        img.color = new Color(0.04f, 0.12f, 0.18f, 0.86f);
+        img.color = new Color(0.11f, 0.13f, 0.17f, 0.90f); // Graphite pill
 
         Button b = go.GetComponent<Button>();
         b.targetGraphic = img;
         ColorBlock cb = b.colors;
-        cb.normalColor = new Color(0.04f, 0.12f, 0.18f, 0.86f);
-        cb.highlightedColor = new Color(0.06f, 0.35f, 0.45f, 0.95f);
-        cb.pressedColor = new Color(0.02f, 0.65f, 0.42f, 1f);
+        cb.normalColor = new Color(0.11f, 0.13f, 0.17f, 0.90f);
+        cb.highlightedColor = new Color(0.18f, 0.42f, 1f, 0.95f);
+        cb.pressedColor = new Color(0.18f, 0.42f, 1f, 1f);
         b.colors = cb;
         b.onClick.AddListener(onClick);
 

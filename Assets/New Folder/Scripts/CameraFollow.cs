@@ -30,6 +30,7 @@ public class CameraFollow : MonoBehaviour
     private PlayerCarController playerController;
     private bool firstPersonView;
     private int cameraMode; // 0 = Chase, 1 = Cockpit, 2 = Hood/Bumper
+    public bool IsCockpitMode => cameraMode == 1;
     private float currentFOV;
     private float currentYaw;
     private float currentHeight;

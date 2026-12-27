@@ -12,6 +12,15 @@ namespace AbujaRush.UI
         public bool IsIntroPlaying { get; private set; }
         public bool IsGarageOpen { get; private set; }
         public bool IsCreditsOpen { get; private set; }
+        public bool IsBrandSplashActive => brandSplashStage > 0;
+
+        private static bool hasShownBrandSplash;
+        private int brandSplashStage; // 1 = Angel Tech & Media, 2 = Made in Nigeria, 3 = City Race, 0 = done
+        private float brandSplashTimer;
+        private const float BrandCardDuration = 2.2f;
+        private Texture2D angelTechLogo;
+        private Texture2D madeInNigeriaSplash;
+        private Texture2D cityRaceKeyart;
 
         private float introTimer;
         private const float IntroDuration = 10f;
@@ -38,6 +47,15 @@ namespace AbujaRush.UI
             if (Instance != null && Instance != this) { Destroy(gameObject); return; }
             Instance = this;
             AbujaGameSettings.LoadAndApply();
+            angelTechLogo = Resources.Load<Texture2D>("angel_tech_logo");
+            madeInNigeriaSplash = Resources.Load<Texture2D>("made_in_nigeria_splash");
+            cityRaceKeyart = Resources.Load<Texture2D>("city_race_keyart");
+            if (!hasShownBrandSplash)
+            {
+                hasShownBrandSplash = true;
+                brandSplashStage = 1;
+                brandSplashTimer = 0f;
+            }
             profiles = Resources.LoadAll<VehicleProfileSO>("");
             if (profiles == null || profiles.Length == 0)
             {
@@ -78,6 +96,19 @@ namespace AbujaRush.UI
 
         void Update()
         {
+            if (brandSplashStage > 0)
+            {
+                brandSplashTimer += Time.unscaledDeltaTime;
+                bool skipPressed = Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.Escape)
+                    || Input.GetMouseButtonDown(0) || (Input.touchCount > 0 && Input.GetTouch(0).phase == TouchPhase.Began);
+                if (brandSplashTimer >= BrandCardDuration || skipPressed)
+                {
+                    brandSplashTimer = 0f;
+                    brandSplashStage = (brandSplashStage < 3) ? brandSplashStage + 1 : 0;
+                }
+                return;
+            }
+
             if (!AbujaRaceChatManager.IsTypingChat)
             {
                 if (Input.GetKeyDown(KeyCode.G) && !IsIntroPlaying)
@@ -125,6 +156,12 @@ namespace AbujaRush.UI
 
         void OnGUI()
         {
+            if (brandSplashStage > 0)
+            {
+                DrawBrandSplashCard();
+                return;
+            }
+
             if (IsIntroPlaying)
             {
                 GUI.color = new Color(1f, 1f, 1f, Mathf.Clamp01(introTimer / 1.5f));
@@ -142,9 +179,107 @@ namespace AbujaRush.UI
                 DrawCreditsWindow();
         }
 
+        void DrawBrandSplashCard()
+        {
+            float fadeIn = Mathf.Clamp01(brandSplashTimer / 0.35f);
+            float fadeOut = Mathf.Clamp01((BrandCardDuration - brandSplashTimer) / 0.35f);
+            float alpha = Mathf.Min(fadeIn, fadeOut);
+
+            GUI.color = new Color(0.039f, 0.055f, 0.122f, 1f); // Midnight #0A0E1F
+            GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), Texture2D.whiteTexture);
+
+            GUI.color = new Color(1f, 1f, 1f, alpha);
+            float cx = Screen.width * 0.5f;
+            float cy = Screen.height * 0.5f;
+
+            if (brandSplashStage == 1)
+            {
+                if (angelTechLogo != null)
+                {
+                    float logoSize = Mathf.Clamp(Screen.height * 0.24f, 110f, 220f);
+                    GUI.DrawTexture(new Rect(cx - logoSize * 0.5f, cy - logoSize * 0.85f, logoSize, logoSize), angelTechLogo, ScaleMode.ScaleToFit);
+                }
+
+                GUIStyle titleStyle = new GUIStyle(GUI.skin.label)
+                {
+                    fontSize = Mathf.Clamp(Mathf.RoundToInt(Screen.height * 0.042f), 22, 38),
+                    fontStyle = FontStyle.Bold,
+                    alignment = TextAnchor.MiddleCenter
+                };
+                titleStyle.normal.textColor = new Color(0.96f, 0.945f, 0.918f, alpha);
+                GUI.Label(new Rect(0f, cy + 45f, Screen.width, 52f), "Made by Angel Tech & Media.", titleStyle);
+            }
+            else if (brandSplashStage == 2)
+            {
+                if (madeInNigeriaSplash != null)
+                {
+                    GUI.color = new Color(1f, 1f, 1f, alpha);
+                    GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), madeInNigeriaSplash, ScaleMode.ScaleAndCrop);
+                }
+                else
+                {
+                    float barW = Mathf.Clamp(Screen.width * 0.24f, 160f, 280f);
+                    float segW = barW / 3f;
+                    float barY = cy - 42f;
+                    GUI.color = new Color(0f, 0.529f, 0.318f, alpha); // Nigerian Green #008751
+                    GUI.DrawTexture(new Rect(cx - barW * 0.5f, barY, segW, 10f), Texture2D.whiteTexture);
+                    GUI.color = new Color(1f, 1f, 1f, alpha);
+                    GUI.DrawTexture(new Rect(cx - barW * 0.5f + segW, barY, segW, 10f), Texture2D.whiteTexture);
+                    GUI.color = new Color(0f, 0.529f, 0.318f, alpha);
+                    GUI.DrawTexture(new Rect(cx - barW * 0.5f + segW * 2f, barY, segW, 10f), Texture2D.whiteTexture);
+
+                    GUIStyle nigeriaStyle = new GUIStyle(GUI.skin.label)
+                    {
+                        fontSize = Mathf.Clamp(Mathf.RoundToInt(Screen.height * 0.052f), 26, 46),
+                        fontStyle = FontStyle.Bold,
+                        alignment = TextAnchor.MiddleCenter
+                    };
+                    nigeriaStyle.normal.textColor = new Color(0.96f, 0.945f, 0.918f, alpha);
+                    GUI.Label(new Rect(0f, cy - 12f, Screen.width, 60f), "Made in Nigeria", nigeriaStyle);
+                }
+            }
+            else
+            {
+                if (cityRaceKeyart != null)
+                {
+                    GUI.color = new Color(1f, 1f, 1f, alpha);
+                    GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), cityRaceKeyart, ScaleMode.ScaleAndCrop);
+                }
+
+                // Asphalt / Need for Speed style bottom-to-top dark vignette + bold CITY RACE title
+                GUI.color = new Color(0.04f, 0.05f, 0.08f, 0.56f * alpha);
+                GUI.DrawTexture(new Rect(0f, Screen.height * 0.62f, Screen.width, Screen.height * 0.38f), Texture2D.whiteTexture);
+
+                GUI.color = new Color(0.184f, 0.42f, 1f, 0.95f * alpha);
+                GUI.DrawTexture(new Rect(0f, Screen.height * 0.62f, Screen.width, 4f), Texture2D.whiteTexture);
+
+                GUIStyle cityTitle = new GUIStyle(GUI.skin.label)
+                {
+                    fontSize = Mathf.Clamp(Mathf.RoundToInt(Screen.height * 0.11f), 46, 92),
+                    fontStyle = FontStyle.BoldAndItalic,
+                    alignment = TextAnchor.MiddleCenter
+                };
+                cityTitle.normal.textColor = new Color(0f, 0f, 0f, 0.78f * alpha);
+                GUI.Label(new Rect(4f, Screen.height * 0.65f + 4f, Screen.width, 100f), "CITY RACE", cityTitle);
+                cityTitle.normal.textColor = new Color(1f, 1f, 1f, alpha);
+                GUI.Label(new Rect(0f, Screen.height * 0.65f, Screen.width, 100f), "CITY RACE", cityTitle);
+
+                GUIStyle citySub = new GUIStyle(GUI.skin.label)
+                {
+                    fontSize = Mathf.Clamp(Mathf.RoundToInt(Screen.height * 0.028f), 15, 24),
+                    fontStyle = FontStyle.Bold,
+                    alignment = TextAnchor.MiddleCenter
+                };
+                citySub.normal.textColor = new Color(0.82f, 0.88f, 1f, alpha);
+                GUI.Label(new Rect(0f, Screen.height * 0.82f, Screen.width, 38f), "CAPITAL RACING GAME  •  ABUJA  •  TAP TO CONTINUE", citySub);
+            }
+
+            GUI.color = Color.white;
+        }
+
         void DrawGarageWindow()
         {
-            Rect r = new Rect(Screen.width * 0.5f - 230f, 90f, 460f, 360f);
+            Rect r = new Rect(Screen.width * 0.5f - 230f, 75f, 460f, 415f);
             GUI.color = new Color(0.05f, 0.08f, 0.14f, 0.95f);
             GUI.Box(r, "");
             GUI.color = Color.white;
@@ -184,6 +319,16 @@ namespace AbujaRush.UI
             float newSens = GUILayout.HorizontalSlider(AbujaGameSettings.TouchSensitivity, 0.5f, 2.0f);
             if (!Mathf.Approximately(newSens, AbujaGameSettings.TouchSensitivity))
                 AbujaGameSettings.SetTouchSensitivity(newSens);
+
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button(AbujaGameSettings.TiltSteerEnabled ? "Steer: TILT (GYRO)" : "Steer: TOUCH SIDES"))
+                AbujaGameSettings.SetTiltSteerEnabled(!AbujaGameSettings.TiltSteerEnabled);
+            if (GUILayout.Button(AbujaGameSettings.HapticsEnabled ? "Haptics: ON" : "Haptics: OFF"))
+            {
+                AbujaGameSettings.SetHapticsEnabled(!AbujaGameSettings.HapticsEnabled);
+                if (AbujaGameSettings.HapticsEnabled) AbujaHaptics.PulseTap();
+            }
+            GUILayout.EndHorizontal();
 
             GUILayout.Space(10);
             GUILayout.BeginHorizontal();

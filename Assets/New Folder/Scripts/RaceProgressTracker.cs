@@ -55,9 +55,21 @@ public class RaceProgressTracker : MonoBehaviour
     private AbujaRadioManager radioManager;
     private bool nitroCalloutPlayed;
 
-    // uGUI Career Overlay UI
+    // uGUI Career / Graphite Hub Overlay UI
     private RectTransform careerMenuPanelRect;
+    private int activeMenuTab; // 0 = Race, 1 = Multiplayer & Challenges, 2 = Garage & Settings
+    private GameObject careerTabRaceRoot;
+    private GameObject careerTabMultiRoot;
+    private GameObject careerTabSettingsRoot;
+    private Image[] careerTabBgs;
     private Text careerHeaderStatsText;
+    private Text multiStatusText;
+    private Text multiChallengeBtnText;
+    private Text multiLanJoinBtnText;
+    private InputField multiRoomCodeInput;
+    private Text settingsSteerText;
+    private Text settingsHapticsText;
+    private Text settingsGraphicsText;
     private Button[] careerEventButtons;
     private Image[] careerEventButtonBgs;
     private Text[] careerEventButtonTexts;
@@ -386,7 +398,7 @@ public class RaceProgressTracker : MonoBehaviour
 
         GameObject backdropObj = new GameObject("AbujaCareerMenuPanel", typeof(RectTransform), typeof(Image));
         backdropObj.transform.SetParent(canvasTransform, false);
-        backdropObj.GetComponent<Image>().color = new Color(0.01f, 0.02f, 0.04f, 0.88f);
+        backdropObj.GetComponent<Image>().color = new Color(0.045f, 0.055f, 0.075f, 0.94f); // Deep Graphite backdrop
 
         careerMenuPanelRect = backdropObj.GetComponent<RectTransform>();
         careerMenuPanelRect.anchorMin = Vector2.zero;
@@ -394,10 +406,61 @@ public class RaceProgressTracker : MonoBehaviour
         careerMenuPanelRect.offsetMin = Vector2.zero;
         careerMenuPanelRect.offsetMax = Vector2.zero;
 
-        RectTransform card = CreateMapRect(careerMenuPanelRect, "CareerCard", Vector2.zero, new Vector2(1060f, 640f), new Color(0.025f, 0.055f, 0.085f, 0.98f));
-        CreateMapRect(card, "CareerHeaderBar", new Vector2(0f, 282f), new Vector2(1040f, 62f), new Color(0.01f, 0.42f, 0.22f, 0.98f));
-        CreateMapLabel(card, font, "★  CAPITAL RACING GAME  •  CAREER SELECT  ★", new Vector2(0f, 282f), new Vector2(980f, 54f), 26, Color.white, FontStyle.Bold);
-        careerHeaderStatsText = CreateMapLabel(card, font, "", new Vector2(0f, 224f), new Vector2(960f, 36f), 18, new Color(0.65f, 0.95f, 0.85f), FontStyle.Bold);
+        // Asphalt / NFS Keyart Full-Screen Backdrop behind the Graphite Menu Card
+        Texture2D keyartTex = Resources.Load<Texture2D>("city_race_keyart");
+        if (keyartTex != null)
+        {
+            GameObject keyBg = new GameObject("CityRaceKeyartBg", typeof(RectTransform), typeof(RawImage));
+            keyBg.transform.SetParent(careerMenuPanelRect, false);
+            RectTransform krt = keyBg.GetComponent<RectTransform>();
+            krt.anchorMin = Vector2.zero; krt.anchorMax = Vector2.one; krt.offsetMin = Vector2.zero; krt.offsetMax = Vector2.zero;
+            RawImage kraw = keyBg.GetComponent<RawImage>();
+            kraw.texture = keyartTex;
+            kraw.color = new Color(1f, 1f, 1f, 0.32f);
+        }
+
+        // Matte Graphite Card + Gunmetal Frame
+        CreateMapRect(careerMenuPanelRect, "GraphiteBorder", Vector2.zero, new Vector2(1068f, 648f), new Color(0.18f, 0.22f, 0.29f, 0.98f));
+        RectTransform card = CreateMapRect(careerMenuPanelRect, "CareerCard", Vector2.zero, new Vector2(1060f, 640f), new Color(0.095f, 0.11f, 0.145f, 0.99f));
+
+        // Street Graffiti Header Banner
+        RectTransform headerRect = CreateMapRect(card, "CareerHeaderBar", new Vector2(0f, 276f), new Vector2(1040f, 72f), new Color(0.13f, 0.15f, 0.20f, 1f));
+        Texture2D graffitiTex = Resources.Load<Texture2D>("Graffiti/graffiti_aso_speed") ?? Resources.Load<Texture2D>("Graffiti/graffiti_abuja_kings");
+        if (graffitiTex != null)
+        {
+            GameObject grafObj = new GameObject("GraffitiBanner", typeof(RectTransform), typeof(RawImage));
+            grafObj.transform.SetParent(headerRect, false);
+            RectTransform grt = grafObj.GetComponent<RectTransform>();
+            grt.anchorMin = Vector2.zero; grt.anchorMax = Vector2.one; grt.offsetMin = Vector2.zero; grt.offsetMax = Vector2.zero;
+            RawImage raw = grafObj.GetComponent<RawImage>();
+            raw.texture = graffitiTex;
+            raw.color = new Color(1f, 1f, 1f, 0.34f);
+            raw.uvRect = new Rect(0f, 0.25f, 1f, 0.50f);
+        }
+        CreateMapRect(headerRect, "HeaderAccentStripe", new Vector2(0f, -34f), new Vector2(1040f, 4f), new Color(0.184f, 0.42f, 1f, 1f));
+        CreateMapLabel(headerRect, font, "CAPITAL RACING GAME  •  ABUJA RUSH", new Vector2(0f, 6f), new Vector2(980f, 44f), 25, Color.white, FontStyle.Bold);
+        careerHeaderStatsText = CreateMapLabel(card, font, "", new Vector2(0f, 224f), new Vector2(960f, 30f), 16, new Color(0.68f, 0.78f, 0.96f), FontStyle.Bold);
+
+        // Clean 3-Tab Navigation Bar
+        careerTabBgs = new Image[3];
+        string[] tabNames = { "1. RACE", "2. MULTIPLAYER & CHALLENGES", "3. GARAGE & SETTINGS" };
+        for (int t = 0; t < 3; t++)
+        {
+            int tabIdx = t;
+            Button tBtn = CreateMenuButton(card, font, $"MenuTab_{t}", tabNames[t], new Vector2(-335f + t * 335f, 186f), new Vector2(320f, 40f), 15, new Color(0.13f, 0.16f, 0.22f, 1f), () =>
+            {
+                AbujaRush.Core.AbujaHaptics.PulseTap();
+                activeMenuTab = tabIdx;
+                UpdateCareerMenuUI();
+            });
+            careerTabBgs[t] = tBtn.GetComponent<Image>();
+        }
+
+        // --- TAB 0: RACE ---
+        careerTabRaceRoot = new GameObject("TabRaceRoot", typeof(RectTransform));
+        careerTabRaceRoot.transform.SetParent(card, false);
+        RectTransform raceRt = careerTabRaceRoot.GetComponent<RectTransform>();
+        raceRt.anchorMin = Vector2.zero; raceRt.anchorMax = Vector2.one; raceRt.offsetMin = Vector2.zero; raceRt.offsetMax = Vector2.zero;
 
         careerEventButtons = new Button[CareerEventModes.Length];
         careerEventButtonBgs = new Image[CareerEventModes.Length];
@@ -407,16 +470,17 @@ public class RaceProgressTracker : MonoBehaviour
         {
             int idx = i;
             Button btn = CreateMenuButton(
-                card,
+                careerTabRaceRoot.transform,
                 font,
                 $"CareerEventBtn_{i}",
                 RaceBootstrap.GetCourseTitle(CareerEventModes[idx]),
-                new Vector2(0f, 162f - i * 64f),
-                new Vector2(960f, 54f),
-                19,
-                new Color(0.04f, 0.11f, 0.16f, 0.96f),
+                new Vector2(0f, 126f - i * 54f),
+                new Vector2(960f, 46f),
+                17,
+                new Color(0.13f, 0.15f, 0.20f, 0.98f),
                 () =>
                 {
+                    AbujaRush.Core.AbujaHaptics.PulseTap();
                     selectedCareerEvent = CareerEventModes[idx];
                     UpdateCareerMenuUI();
                 },
@@ -427,28 +491,19 @@ public class RaceProgressTracker : MonoBehaviour
             careerEventButtonTexts[i] = btn.GetComponentInChildren<Text>();
         }
 
-        // Quick Mobile, Difficulty & Garage Options Row
-        Button timeBtn = CreateMenuButton(card, font, "CareerTimeBtn", "SKY: SUNSET", new Vector2(-385f, -168f), new Vector2(235f, 48f), 14, new Color(0.08f, 0.14f, 0.24f, 0.96f), () =>
+        Button timeBtn = CreateMenuButton(careerTabRaceRoot.transform, font, "CareerTimeBtn", "SKY: SUNSET", new Vector2(-335f, -158f), new Vector2(305f, 44f), 14, new Color(0.15f, 0.18f, 0.25f, 1f), () =>
         {
-            if (player != null)
-            {
-                player.CycleTimeOfDay();
-                UpdateCareerMenuUI();
-            }
+            if (player != null) { player.CycleTimeOfDay(); UpdateCareerMenuUI(); }
         });
         careerTimeToggleText = timeBtn.GetComponentInChildren<Text>();
 
-        Button livBtn = CreateMenuButton(card, font, "CareerLiveryBtn", "CAR: SUPER EAGLES", new Vector2(-130f, -168f), new Vector2(245f, 48f), 14, new Color(0.14f, 0.10f, 0.24f, 0.96f), () =>
+        Button livBtn = CreateMenuButton(careerTabRaceRoot.transform, font, "CareerLiveryBtn", "CAR: SUPER EAGLES", new Vector2(0f, -158f), new Vector2(305f, 44f), 14, new Color(0.15f, 0.18f, 0.25f, 1f), () =>
         {
-            if (player != null)
-            {
-                player.CycleLivery();
-                UpdateCareerMenuUI();
-            }
+            if (player != null) { player.CycleLivery(); UpdateCareerMenuUI(); }
         });
         careerLiveryToggleText = livBtn.GetComponentInChildren<Text>();
 
-        Button diffBtn = CreateMenuButton(card, font, "CareerDiffBtn", "AI: NORMAL", new Vector2(130f, -168f), new Vector2(245f, 48f), 14, new Color(0.22f, 0.12f, 0.08f, 0.96f), () =>
+        Button diffBtn = CreateMenuButton(careerTabRaceRoot.transform, font, "CareerDiffBtn", "AI: NORMAL", new Vector2(335f, -158f), new Vector2(305f, 44f), 14, new Color(0.15f, 0.18f, 0.25f, 1f), () =>
         {
             int nextDiff = (((int)RivalCarAI.ActiveDifficulty) + 1) % 3;
             RivalCarAI.ActiveDifficulty = (RivalCarAI.DifficultyLevel)nextDiff;
@@ -458,26 +513,125 @@ public class RaceProgressTracker : MonoBehaviour
         });
         careerDiffToggleText = diffBtn.GetComponentInChildren<Text>();
 
-        Button touchBtn = CreateMenuButton(card, font, "CareerTouchBtn", "TOUCH HUD: OFF", new Vector2(385f, -168f), new Vector2(235f, 48f), 14, new Color(0.04f, 0.18f, 0.20f, 0.96f), () =>
+        CreateMenuButton(careerTabRaceRoot.transform, font, "CareerStartRaceBtn", "▶   START RACE", new Vector2(0f, -234f), new Vector2(440f, 60f), 22, new Color(0.184f, 0.42f, 1f, 1f), StartCareerEvent);
+
+        // --- TAB 1: MULTIPLAYER & CHALLENGES ---
+        careerTabMultiRoot = new GameObject("TabMultiRoot", typeof(RectTransform));
+        careerTabMultiRoot.transform.SetParent(card, false);
+        RectTransform multiRt = careerTabMultiRoot.GetComponent<RectTransform>();
+        multiRt.anchorMin = Vector2.zero; multiRt.anchorMax = Vector2.one; multiRt.offsetMin = Vector2.zero; multiRt.offsetMax = Vector2.zero;
+
+        var mp = AbujaRush.Core.AbujaMultiplayerManager.EnsureInstance();
+        mp.StartLanDiscovery();
+
+        multiStatusText = CreateMapLabel(multiRt, font, mp.StatusMessage, new Vector2(0f, 128f), new Vector2(960f, 38f), 18, new Color(0.35f, 0.85f, 1f), FontStyle.Bold);
+
+        Button chalBtn = CreateMenuButton(careerTabMultiRoot.transform, font, "MultiChallengeBtn", $"CHALLENGE: {mp.GetChallengeLabel()}", new Vector2(-245f, 68f), new Vector2(465f, 48f), 16, new Color(0.15f, 0.18f, 0.26f, 1f), () =>
+        {
+            mp.CycleChallengeType();
+            UpdateCareerMenuUI();
+        });
+        multiChallengeBtnText = chalBtn.GetComponentInChildren<Text>();
+
+        CreateMenuButton(careerTabMultiRoot.transform, font, "MultiHostLanBtn", "HOST WI-FI / HOTSPOT RACE", new Vector2(245f, 68f), new Vector2(465f, 48f), 16, new Color(0.184f, 0.42f, 1f, 1f), () =>
+        {
+            mp.HostLanRace((int)selectedCareerEvent);
+            UpdateCareerMenuUI();
+        });
+
+        Button joinLanBtn = CreateMenuButton(careerTabMultiRoot.transform, font, "MultiJoinLanBtn", "SCANNING WI-FI / HOTSPOT ROOMS...", new Vector2(0f, 4f), new Vector2(955f, 48f), 16, new Color(0.12f, 0.22f, 0.18f, 1f), () =>
+        {
+            if (mp.DiscoveredRooms.Count > 0)
+            {
+                var rm = mp.DiscoveredRooms[0];
+                selectedCareerEvent = (RaceBootstrap.RaceCourseMode)Mathf.Clamp(rm.courseIndex, 0, CareerEventModes.Length - 1);
+                mp.JoinLanRoom(rm);
+                UpdateCareerMenuUI();
+            }
+        });
+        multiLanJoinBtnText = joinLanBtn.GetComponentInChildren<Text>();
+
+        // Online Room Code input + Host/Join Online
+        GameObject inputObj = new GameObject("MultiCodeInput", typeof(RectTransform), typeof(Image), typeof(InputField));
+        inputObj.transform.SetParent(careerTabMultiRoot.transform, false);
+        RectTransform irt = inputObj.GetComponent<RectTransform>();
+        irt.anchoredPosition = new Vector2(-245f, -66f);
+        irt.sizeDelta = new Vector2(280f, 46f);
+        inputObj.GetComponent<Image>().color = new Color(0.06f, 0.08f, 0.11f, 1f);
+        multiRoomCodeInput = inputObj.GetComponent<InputField>();
+        RectTransform inputRt = inputObj.GetComponent<RectTransform>();
+        Text ph = CreateMapLabel(inputRt, font, "ROOM CODE (e.g. A7K2)", Vector2.zero, new Vector2(260f, 36f), 15, new Color(0.55f, 0.60f, 0.70f), FontStyle.Italic);
+        Text txt = CreateMapLabel(inputRt, font, "", Vector2.zero, new Vector2(260f, 36f), 18, Color.white, FontStyle.Bold);
+        multiRoomCodeInput.placeholder = ph;
+        multiRoomCodeInput.textComponent = txt;
+
+        CreateMenuButton(careerTabMultiRoot.transform, font, "MultiHostOnlineBtn", "HOST ONLINE", new Vector2(45f, -66f), new Vector2(220f, 46f), 15, new Color(0.16f, 0.24f, 0.38f, 1f), () =>
+        {
+            mp.HostOnlineRace((int)selectedCareerEvent);
+            UpdateCareerMenuUI();
+        });
+        CreateMenuButton(careerTabMultiRoot.transform, font, "MultiJoinOnlineBtn", "JOIN ONLINE CODE", new Vector2(285f, -66f), new Vector2(220f, 46f), 15, new Color(0.14f, 0.32f, 0.26f, 1f), () =>
+        {
+            mp.JoinOnlineRace(multiRoomCodeInput != null ? multiRoomCodeInput.text : "");
+            UpdateCareerMenuUI();
+        });
+
+        CreateMenuButton(careerTabMultiRoot.transform, font, "MultiDisconnectBtn", "GO OFFLINE", new Vector2(-245f, -142f), new Vector2(260f, 46f), 15, new Color(0.32f, 0.14f, 0.16f, 1f), () =>
+        {
+            mp.Disconnect();
+            UpdateCareerMenuUI();
+        });
+        CreateMenuButton(careerTabMultiRoot.transform, font, "MultiStartRaceBtn", "▶   ENTER TRACK WITH ROOM", new Vector2(145f, -142f), new Vector2(460f, 54f), 19, new Color(0.184f, 0.42f, 1f, 1f), StartCareerEvent);
+        CreateMapLabel(multiRt, font, "Tip: Turn on one phone's Hotspot, connect the second phone, tap HOST on one & JOIN on the other!", new Vector2(0f, -226f), new Vector2(960f, 34f), 14, new Color(0.75f, 0.82f, 0.90f), FontStyle.Normal);
+
+        // --- TAB 2: GARAGE & SETTINGS ---
+        careerTabSettingsRoot = new GameObject("TabSettingsRoot", typeof(RectTransform));
+        careerTabSettingsRoot.transform.SetParent(card, false);
+        RectTransform setRt = careerTabSettingsRoot.GetComponent<RectTransform>();
+        setRt.anchorMin = Vector2.zero; setRt.anchorMax = Vector2.one; setRt.offsetMin = Vector2.zero; setRt.offsetMax = Vector2.zero;
+
+        Button steerBtn = CreateMenuButton(careerTabSettingsRoot.transform, font, "SetSteerBtn", "STEER: TOUCH SIDES", new Vector2(-245f, 96f), new Vector2(460f, 52f), 16, new Color(0.14f, 0.18f, 0.26f, 1f), () =>
+        {
+            AbujaRush.Core.AbujaGameSettings.SetTiltSteerEnabled(!PlayerCarController.TiltSteerEnabled);
+            UpdateCareerMenuUI();
+        });
+        settingsSteerText = steerBtn.GetComponentInChildren<Text>();
+
+        Button hapBtn = CreateMenuButton(careerTabSettingsRoot.transform, font, "SetHapticsBtn", "HAPTICS: ON", new Vector2(245f, 96f), new Vector2(460f, 52f), 16, new Color(0.14f, 0.18f, 0.26f, 1f), () =>
+        {
+            AbujaRush.Core.AbujaGameSettings.SetHapticsEnabled(!AbujaRush.Core.AbujaGameSettings.HapticsEnabled);
+            if (AbujaRush.Core.AbujaGameSettings.HapticsEnabled) AbujaRush.Core.AbujaHaptics.PulseTap();
+            UpdateCareerMenuUI();
+        });
+        settingsHapticsText = hapBtn.GetComponentInChildren<Text>();
+
+        Button touchBtn = CreateMenuButton(careerTabSettingsRoot.transform, font, "CareerTouchBtn", "TOUCH HUD: OFF", new Vector2(-245f, 24f), new Vector2(460f, 52f), 16, new Color(0.14f, 0.18f, 0.26f, 1f), () =>
         {
             MobileTouchControls.Instance?.ToggleVisibility();
             UpdateCareerMenuUI();
         });
         careerTouchToggleText = touchBtn.GetComponentInChildren<Text>();
 
-        CreateMenuButton(
-            card,
-            font,
-            "CareerStartRaceBtn",
-            "▶   START SELECTED RACE",
-            new Vector2(0f, -245f),
-            new Vector2(440f, 64f),
-            22,
-            new Color(0.01f, 0.54f, 0.28f, 1f),
-            StartCareerEvent
-        );
+        Button gfxBtn = CreateMenuButton(careerTabSettingsRoot.transform, font, "SetGfxBtn", "GRAPHICS: MEDIUM", new Vector2(245f, 24f), new Vector2(460f, 52f), 16, new Color(0.14f, 0.18f, 0.26f, 1f), () =>
+        {
+            int nextP = ((int)AbujaRush.Core.AbujaGameSettings.ActivePreset + 1) % 3;
+            AbujaRush.Core.AbujaGameSettings.ApplyGraphicsPreset((AbujaRush.Core.AbujaGameSettings.GraphicsPreset)nextP);
+            UpdateCareerMenuUI();
+        });
+        settingsGraphicsText = gfxBtn.GetComponentInChildren<Text>();
 
-        CreateMapLabel(card, font, "1ST: +1,000 CR  •  2ND: +700 CR  •  3RD: +500 CR   |   [H] TOUCH CONTROLS   |   © OpenStreetMap contributors", new Vector2(0f, -295f), new Vector2(1020f, 28f), 13, new Color(0.70f, 0.80f, 0.86f), FontStyle.Normal);
+        CreateMenuButton(careerTabSettingsRoot.transform, font, "SetGarage3DBtn", "OPEN VEHICLE SPECS & LIVERY", new Vector2(-245f, -56f), new Vector2(460f, 52f), 16, new Color(0.184f, 0.42f, 1f, 1f), () =>
+        {
+            AbujaRush.UI.AbujaIntroAndGarageUI.EnsureInstance().ToggleGarage();
+        });
+        CreateMenuButton(careerTabSettingsRoot.transform, font, "SetFlyoverBtn", "ASO ROCK AERIAL FLYOVER", new Vector2(245f, -56f), new Vector2(460f, 52f), 16, new Color(0.16f, 0.22f, 0.30f, 1f), () =>
+        {
+            careerMenuOpen = false;
+            EnsureCareerMenuUI();
+            AbujaRush.UI.AbujaIntroAndGarageUI.EnsureInstance().StartAsoRockIntro();
+        });
+
+        CreateMapLabel(card, font, "Made by Angel Tech & Media.  •  Made in Nigeria  •  © OpenStreetMap contributors", new Vector2(0f, -295f), new Vector2(1020f, 28f), 13, new Color(0.64f, 0.70f, 0.78f), FontStyle.Normal);
 
         careerMenuPanelRect.gameObject.SetActive(careerMenuOpen);
         if (careerMenuOpen)
@@ -488,6 +642,39 @@ public class RaceProgressTracker : MonoBehaviour
     {
         if (careerMenuPanelRect == null)
             return;
+
+        if (careerTabRaceRoot != null) careerTabRaceRoot.SetActive(activeMenuTab == 0);
+        if (careerTabMultiRoot != null) careerTabMultiRoot.SetActive(activeMenuTab == 1);
+        if (careerTabSettingsRoot != null) careerTabSettingsRoot.SetActive(activeMenuTab == 2);
+        if (careerTabBgs != null)
+        {
+            for (int t = 0; t < careerTabBgs.Length; t++)
+            {
+                if (careerTabBgs[t] != null)
+                    careerTabBgs[t].color = (t == activeMenuTab)
+                        ? new Color(0.184f, 0.42f, 1f, 1f)
+                        : new Color(0.13f, 0.16f, 0.22f, 1f);
+            }
+        }
+
+        var mp = AbujaRush.Core.AbujaMultiplayerManager.Instance;
+        if (multiStatusText != null && mp != null)
+            multiStatusText.text = mp.StatusMessage;
+        if (multiChallengeBtnText != null && mp != null)
+            multiChallengeBtnText.text = $"CHALLENGE: {mp.GetChallengeLabel()}";
+        if (multiLanJoinBtnText != null && mp != null)
+        {
+            multiLanJoinBtnText.text = mp.DiscoveredRooms.Count > 0
+                ? $"JOIN LAN ROOM: [{mp.DiscoveredRooms[0].roomCode}] {mp.DiscoveredRooms[0].hostName} ({mp.DiscoveredRooms[0].challenge})"
+                : "SCANNING WI-FI / HOTSPOT FOR ROOMS...";
+        }
+
+        if (settingsSteerText != null)
+            settingsSteerText.text = PlayerCarController.TiltSteerEnabled ? "STEER: TILT (GYRO)" : "STEER: TOUCH SIDES";
+        if (settingsHapticsText != null)
+            settingsHapticsText.text = AbujaRush.Core.AbujaGameSettings.HapticsEnabled ? "HAPTICS: ON" : "HAPTICS: OFF";
+        if (settingsGraphicsText != null)
+            settingsGraphicsText.text = $"GRAPHICS: {AbujaRush.Core.AbujaGameSettings.ActivePreset.ToString().ToUpper()}";
 
         if (careerHeaderStatsText != null)
         {
@@ -502,8 +689,8 @@ public class RaceProgressTracker : MonoBehaviour
                 if (careerEventButtonBgs[i] != null)
                 {
                     careerEventButtonBgs[i].color = isSelected
-                        ? new Color(0.02f, 0.36f, 0.24f, 1f)
-                        : new Color(0.04f, 0.11f, 0.16f, 0.96f);
+                        ? new Color(0.184f, 0.42f, 1f, 1f)
+                        : new Color(0.13f, 0.15f, 0.20f, 0.98f);
                 }
                 if (careerEventButtonTexts[i] != null)
                 {
@@ -1455,13 +1642,27 @@ public class RaceProgressTracker : MonoBehaviour
         optRt.anchoredPosition = new Vector2(0f, 36f);
         optRt.sizeDelta = new Vector2(780f, 300f);
 
-        // Touch-Friendly Pause Action Buttons Row
-        CreateMenuButton(pauseMenuPanelRect, font, "PauseResumeBtn", "RESUME", new Vector2(-315f, -155f), new Vector2(124f, 52f), 16, new Color(0.01f, 0.50f, 0.25f, 1f), TogglePauseFromUI);
-        CreateMenuButton(pauseMenuPanelRect, font, "PauseRestartBtn", "RESTART", new Vector2(-185f, -155f), new Vector2(124f, 52f), 16, new Color(0.58f, 0.14f, 0.14f, 1f), RestartRaceFromUI);
-        CreateMenuButton(pauseMenuPanelRect, font, "PauseCareerBtn", "CAREER", new Vector2(-55f, -155f), new Vector2(124f, 52f), 16, new Color(0.06f, 0.24f, 0.42f, 1f), OpenCareerMenuFromUI);
-        CreateMenuButton(pauseMenuPanelRect, font, "PauseLiveryBtn", "LIVERY", new Vector2(75f, -155f), new Vector2(120f, 52f), 16, new Color(0.28f, 0.12f, 0.42f, 1f), () => { player?.CycleLivery(); });
-        CreateMenuButton(pauseMenuPanelRect, font, "PauseSkyBtn", "SKY", new Vector2(200f, -155f), new Vector2(115f, 52f), 16, new Color(0.18f, 0.22f, 0.34f, 1f), () => { player?.CycleTimeOfDay(); });
-        CreateMenuButton(pauseMenuPanelRect, font, "PauseRadioBtn", "RADIO", new Vector2(320f, -155f), new Vector2(115f, 52f), 16, new Color(0.12f, 0.28f, 0.24f, 1f), () => { radioManager?.CycleStation(1); });
+        // Touch-Friendly Pause Action Buttons Row (Graphite organized)
+        CreateMenuButton(pauseMenuPanelRect, font, "PauseResumeBtn", "RESUME", new Vector2(-315f, -135f), new Vector2(124f, 48f), 15, new Color(0.184f, 0.42f, 1f, 1f), TogglePauseFromUI);
+        CreateMenuButton(pauseMenuPanelRect, font, "PauseRestartBtn", "RESTART", new Vector2(-185f, -135f), new Vector2(124f, 48f), 15, new Color(0.58f, 0.14f, 0.14f, 1f), RestartRaceFromUI);
+        CreateMenuButton(pauseMenuPanelRect, font, "PauseCareerBtn", "MAIN MENU", new Vector2(-55f, -135f), new Vector2(124f, 48f), 15, new Color(0.14f, 0.18f, 0.26f, 1f), OpenCareerMenuFromUI);
+        CreateMenuButton(pauseMenuPanelRect, font, "PauseLiveryBtn", "LIVERY", new Vector2(75f, -135f), new Vector2(120f, 48f), 15, new Color(0.18f, 0.16f, 0.28f, 1f), () => { player?.CycleLivery(); });
+        CreateMenuButton(pauseMenuPanelRect, font, "PauseSkyBtn", "SKY", new Vector2(200f, -135f), new Vector2(115f, 48f), 15, new Color(0.16f, 0.20f, 0.30f, 1f), () => { player?.CycleTimeOfDay(); });
+        CreateMenuButton(pauseMenuPanelRect, font, "PauseRadioBtn", "RADIO", new Vector2(320f, -135f), new Vector2(115f, 48f), 15, new Color(0.14f, 0.24f, 0.22f, 1f), () => { radioManager?.CycleStation(1); });
+
+        CreateMenuButton(pauseMenuPanelRect, font, "PauseSteerBtn", "STEER: TOUCH/TILT", new Vector2(-210f, -195f), new Vector2(200f, 42f), 14, new Color(0.14f, 0.18f, 0.26f, 1f), () =>
+        {
+            AbujaRush.Core.AbujaGameSettings.SetTiltSteerEnabled(!PlayerCarController.TiltSteerEnabled);
+        });
+        CreateMenuButton(pauseMenuPanelRect, font, "PauseChatBtn", "RACE CHAT", new Vector2(0f, -195f), new Vector2(180f, 42f), 14, new Color(0.14f, 0.18f, 0.26f, 1f), () =>
+        {
+            TogglePauseFromUI();
+            AbujaRaceChatManager.Instance?.ToggleChatComposer();
+        });
+        CreateMenuButton(pauseMenuPanelRect, font, "PauseGarageBtn", "GARAGE & AUDIO", new Vector2(210f, -195f), new Vector2(200f, 42f), 14, new Color(0.14f, 0.18f, 0.26f, 1f), () =>
+        {
+            AbujaRush.UI.AbujaIntroAndGarageUI.EnsureInstance().ToggleGarage();
+        });
 
         pauseMenuPanelRect.gameObject.SetActive(false);
     }

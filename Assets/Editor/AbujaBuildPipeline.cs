@@ -29,8 +29,25 @@ public static class AbujaBuildPipeline
         PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
         PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel25;
         PlayerSettings.Android.targetSdkVersion = (AndroidSdkVersions)35;
+
+        const string iconPath = "Assets/Art/app_icon.png";
+        Texture2D iconTex = AssetDatabase.LoadAssetAtPath<Texture2D>(iconPath);
+        if (iconTex != null)
+        {
+            TextureImporter importer = AssetImporter.GetAtPath(iconPath) as TextureImporter;
+            if (importer != null && (!importer.isReadable || importer.npotScale != TextureImporterNPOTScale.None))
+            {
+                importer.isReadable = true;
+                importer.npotScale = TextureImporterNPOTScale.None;
+                importer.maxTextureSize = 1024;
+                importer.SaveAndReimport();
+                iconTex = AssetDatabase.LoadAssetAtPath<Texture2D>(iconPath);
+            }
+            PlayerSettings.SetIcons(NamedBuildTarget.Android, new[] { iconTex }, IconKind.Any);
+        }
+
         AssetDatabase.SaveAssets();
-        Debug.Log("AbujaBuildPipeline: Android settings configured for Landscape IL2CPP ARM64 (API 35).");
+        Debug.Log("AbujaBuildPipeline: Android settings + City Gate app icon configured for Landscape IL2CPP ARM64 (API 35).");
     }
 
     [MenuItem("Capital Racing Game/Build Android APK")]

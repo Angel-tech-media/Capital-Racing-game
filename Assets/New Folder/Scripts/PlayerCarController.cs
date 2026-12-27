@@ -692,6 +692,7 @@ public class PlayerCarController : MonoBehaviour
                             cf.TriggerImpactShake(shakeIntensity, 0.40f);
                         }
                         currentSuspensionBounce = -Mathf.Clamp(speed / 120f, 0.05f, 0.14f);
+                        AbujaRush.Core.AbujaHaptics.PulseImpact(Mathf.Clamp01(speed / 45f));
                         if (AsphaltArcadeManager.Instance != null)
                         {
                             AsphaltArcadeManager.Instance.PlayWallImpactSfx(speed);
@@ -1057,6 +1058,7 @@ public class PlayerCarController : MonoBehaviour
             {
                 isDrifting = true;
                 driftDuration = 0f;
+                AbujaRush.Core.AbujaHaptics.PulseDriftStart();
             }
 
             driftDuration += Time.fixedDeltaTime;

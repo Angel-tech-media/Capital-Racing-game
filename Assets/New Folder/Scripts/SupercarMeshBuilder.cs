@@ -215,9 +215,15 @@ public static class SupercarMeshBuilder
 
         // Aerodynamic side mirrors (visible from Chase & Cockpit views)
         CreatePrimitiveVisual(bodyRoot.transform, "SideMirrorArm_L", PrimitiveType.Cube, new Vector3(-0.98f, 0.34f, 0.56f), new Vector3(0.18f, 0.04f, 0.08f), Quaternion.Euler(0f, -12f, 12f), carbonMat);
-        CreatePrimitiveVisual(bodyRoot.transform, "SideMirrorHousing_L", PrimitiveType.Cube, new Vector3(-1.10f, 0.38f, 0.54f), new Vector3(0.16f, 0.09f, 0.14f), Quaternion.Euler(0f, -14f, 0f), paintMat);
+        GameObject mirrorHousingL = CreatePrimitiveVisual(bodyRoot.transform, "SideMirrorHousing_L", PrimitiveType.Cube, new Vector3(-1.10f, 0.38f, 0.54f), new Vector3(0.16f, 0.09f, 0.14f), Quaternion.Euler(0f, -14f, 0f), paintMat);
         CreatePrimitiveVisual(bodyRoot.transform, "SideMirrorArm_R", PrimitiveType.Cube, new Vector3(0.98f, 0.34f, 0.56f), new Vector3(0.18f, 0.04f, 0.08f), Quaternion.Euler(0f, 12f, -12f), carbonMat);
-        CreatePrimitiveVisual(bodyRoot.transform, "SideMirrorHousing_R", PrimitiveType.Cube, new Vector3(1.10f, 0.38f, 0.54f), new Vector3(0.16f, 0.09f, 0.14f), Quaternion.Euler(0f, 14f, 0f), paintMat);
+        GameObject mirrorHousingR = CreatePrimitiveVisual(bodyRoot.transform, "SideMirrorHousing_R", PrimitiveType.Cube, new Vector3(1.10f, 0.38f, 0.54f), new Vector3(0.16f, 0.09f, 0.14f), Quaternion.Euler(0f, 14f, 0f), paintMat);
+
+        if (isPlayer)
+        {
+            var mirrorRig = bodyRoot.AddComponent<AbujaRush.Vehicles.RearViewMirrorRig>();
+            mirrorRig.Initialize(bodyRoot.transform, mirrorHousingL.transform, mirrorHousingR.transform);
+        }
 
         return rig;
     }

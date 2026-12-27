@@ -11,11 +11,16 @@ namespace AbujaRush.Core
 
         public static GraphicsPreset ActivePreset { get; private set; } = GraphicsPreset.Medium;
         public static float TouchSensitivity { get; private set; } = 1.0f;
+        public static bool HapticsEnabled { get; private set; } = true;
+        public static bool TiltSteerEnabled { get; private set; } = false;
 
         public static void LoadAndApply()
         {
             int preset = PlayerPrefs.GetInt("AbujaRush_GraphicsPreset", Application.isMobilePlatform ? 0 : 2);
             TouchSensitivity = PlayerPrefs.GetFloat("AbujaRush_TouchSens", 1.0f);
+            HapticsEnabled = PlayerPrefs.GetInt("AbujaRush_Haptics", 1) == 1;
+            TiltSteerEnabled = PlayerPrefs.GetInt("AbujaRush_TiltSteer", 0) == 1;
+            PlayerCarController.TiltSteerEnabled = TiltSteerEnabled;
             ApplyGraphicsPreset((GraphicsPreset)Mathf.Clamp(preset, 0, 2), save: false);
         }
 
@@ -48,6 +53,21 @@ namespace AbujaRush.Core
         {
             TouchSensitivity = Mathf.Clamp(value, 0.5f, 2.0f);
             PlayerPrefs.SetFloat("AbujaRush_TouchSens", TouchSensitivity);
+            PlayerPrefs.Save();
+        }
+
+        public static void SetHapticsEnabled(bool enabled)
+        {
+            HapticsEnabled = enabled;
+            PlayerPrefs.SetInt("AbujaRush_Haptics", enabled ? 1 : 0);
+            PlayerPrefs.Save();
+        }
+
+        public static void SetTiltSteerEnabled(bool enabled)
+        {
+            TiltSteerEnabled = enabled;
+            PlayerCarController.TiltSteerEnabled = enabled;
+            PlayerPrefs.SetInt("AbujaRush_TiltSteer", enabled ? 1 : 0);
             PlayerPrefs.Save();
         }
     }
