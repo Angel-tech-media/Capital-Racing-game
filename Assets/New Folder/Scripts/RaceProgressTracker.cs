@@ -180,6 +180,8 @@ public class RaceProgressTracker : MonoBehaviour
             PlayerPrefs.Save();
             selectedCareerEvent = CareerEventModes[corridorTargetMode];
             StartCareerEvent();
+            if (MobileTouchControls.Instance != null)
+                MobileTouchControls.Instance.SetTouchVisible(true, false);
             return;
         }
 

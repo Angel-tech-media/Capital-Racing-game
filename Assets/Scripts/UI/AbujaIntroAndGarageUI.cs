@@ -98,9 +98,9 @@ namespace AbujaRush.UI
         {
             if (brandSplashStage > 0)
             {
-                brandSplashTimer += Time.unscaledDeltaTime;
-                bool skipPressed = Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.Escape)
-                    || Input.GetMouseButtonDown(0) || (Input.touchCount > 0 && Input.GetTouch(0).phase == TouchPhase.Began);
+                brandSplashTimer += Mathf.Min(Time.unscaledDeltaTime, 0.05f);
+                bool skipPressed = (brandSplashTimer > 0.45f) && (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.Escape)
+                    || Input.GetMouseButtonDown(0) || (Input.touchCount > 0 && Input.GetTouch(0).phase == TouchPhase.Began));
                 if (brandSplashTimer >= BrandCardDuration || skipPressed)
                 {
                     brandSplashTimer = 0f;

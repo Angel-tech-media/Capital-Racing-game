@@ -238,7 +238,11 @@ namespace AbujaRush.Core
             if (playerCar != null)
                 playerCar.controlsEnabled = !open;
             if (!open)
+            {
                 PlayerCarController.AutoAccelerateMobile = true;
+                if (MobileTouchControls.Instance != null)
+                    MobileTouchControls.Instance.SetTouchVisible(true, false);
+            }
             if (menuPanel != null)
             {
                 menuPanel.SetActive(open);
