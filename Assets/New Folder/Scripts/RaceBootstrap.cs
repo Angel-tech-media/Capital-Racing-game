@@ -321,7 +321,20 @@ public class RaceBootstrap : MonoBehaviour
 
 
 
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    private static bool sceneHookRegistered;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    static void RegisterSceneHook()
+    {
+        if (sceneHookRegistered) return;
+        sceneHookRegistered = true;
+        SceneManager.sceneLoaded += (scene, mode) =>
+        {
+            if (scene.name != "AbujaCorridor")
+                CreateRaceSystems();
+        };
+    }
+
     static void CreateRaceSystems()
     {
         if (SceneManager.GetActiveScene().name == "AbujaCorridor")

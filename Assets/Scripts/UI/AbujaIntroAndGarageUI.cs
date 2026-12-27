@@ -185,7 +185,9 @@ namespace AbujaRush.UI
             float fadeOut = Mathf.Clamp01((BrandCardDuration - brandSplashTimer) / 0.35f);
             float alpha = Mathf.Min(fadeIn, fadeOut);
 
-            GUI.color = new Color(0.039f, 0.055f, 0.122f, 1f); // Midnight #0A0E1F
+            GUI.color = (brandSplashStage == 1)
+                ? Color.white
+                : new Color(0.039f, 0.055f, 0.122f, 1f); // White for Angel Tech & Media, Midnight for others
             GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), Texture2D.whiteTexture);
 
             GUI.color = new Color(1f, 1f, 1f, alpha);
@@ -206,7 +208,7 @@ namespace AbujaRush.UI
                     fontStyle = FontStyle.Bold,
                     alignment = TextAnchor.MiddleCenter
                 };
-                titleStyle.normal.textColor = new Color(0.96f, 0.945f, 0.918f, alpha);
+                titleStyle.normal.textColor = new Color(0.043f, 0.298f, 0.902f, alpha); // Angel Tech Royal Blue
                 GUI.Label(new Rect(0f, cy + 45f, Screen.width, 52f), "Made by Angel Tech & Media.", titleStyle);
             }
             else if (brandSplashStage == 2)

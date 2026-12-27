@@ -726,7 +726,20 @@ namespace AbujaRush.Core
 
     public static class AbujaCorridorSceneBootstrap
     {
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        private static bool corridorHookRegistered;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void RegisterCorridorHook()
+        {
+            if (corridorHookRegistered) return;
+            corridorHookRegistered = true;
+            SceneManager.sceneLoaded += (scene, mode) =>
+            {
+                if (scene.name == "AbujaCorridor")
+                    OnSceneLoaded();
+            };
+        }
+
         private static void OnSceneLoaded()
         {
             if (SceneManager.GetActiveScene().name != "AbujaCorridor")
