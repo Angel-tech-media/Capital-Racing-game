@@ -913,18 +913,17 @@ namespace AbujaRush.Core
                     for (int i = 0; i < bldgs.childCount; i++)
                     {
                         Transform bt = bldgs.GetChild(i);
+                        if (mobile && i > 350)
+                        {
+                            bt.gameObject.SetActive(false);
+                            continue;
+                        }
                         Renderer br = bt.GetComponent<Renderer>();
                         if (br != null)
                         {
                             br.sharedMaterial = cityBldgMat;
                             if (mobile)
                                 br.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                        }
-                        // On mobile, disable static BoxColliders on distant/excess buildings so physics stays 60 FPS
-                        if (mobile && i > 450)
-                        {
-                            Collider bc = bt.GetComponent<Collider>();
-                            if (bc != null) bc.enabled = false;
                         }
                     }
                 }
@@ -1045,23 +1044,36 @@ namespace AbujaRush.Core
                 TextAsset ta = Resources.Load<TextAsset>(resPath);
                 if (ta == null) continue;
 
-                string[] features = System.Text.RegularExpressions.Regex.Split(ta.text, @"\{\s*""type""\s*:\s*""Feature""");
-                for (int i = 1; i < features.Length; i++)
+                // Fast zero-regex scan so mobile phones never hitch on 12MB GeoJSON files
+                string text = ta.text;
+                int cursor = 0;
+                int scanned = 0;
+                while (cursor < text.Length && scanned < 800 && candidates.Count < 300)
                 {
-                    string feat = features[i];
-                    if (!System.Text.RegularExpressions.Regex.IsMatch(feat, @"""building""\s*:"))
-                        continue;
-                    var nm = System.Text.RegularExpressions.Regex.Match(feat, @"""name""\s*:\s*""([^""]+)""");
-                    if (!nm.Success) continue;
+                    int nameIdx = text.IndexOf("\"name\"", cursor, System.StringComparison.Ordinal);
+                    if (nameIdx < 0) break;
+                    cursor = nameIdx + 6;
+                    scanned++;
 
-                    var pm = System.Text.RegularExpressions.Regex.Match(feat, @"\[\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*\]");
+                    int q1 = text.IndexOf('"', text.IndexOf(':', cursor) + 1);
+                    if (q1 < 0) break;
+                    int q2 = text.IndexOf('"', q1 + 1);
+                    if (q2 < 0 || q2 - q1 > 60) continue;
+                    string bName = text.Substring(q1 + 1, q2 - q1 - 1);
+
+                    int coordStart = text.IndexOf("\"coordinates\"", cursor, System.StringComparison.Ordinal);
+                    if (coordStart < 0 || coordStart - cursor > 1200) continue;
+
+                    var pm = System.Text.RegularExpressions.Regex.Match(
+                        text.Substring(coordStart, Mathf.Min(220, text.Length - coordStart)),
+                        @"\[\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*\]");
                     if (!pm.Success) continue;
 
                     double lon = double.Parse(pm.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
                     double lat = double.Parse(pm.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture);
                     Vector3 worldPos = new Vector3((float)((lon - originLon) * metersPerLon), 24f, (float)((lat - originLat) * metersPerLat));
                     float dSq = (worldPos - focusOrigin).sqrMagnitude;
-                    candidates.Add((nm.Groups[1].Value, worldPos, dSq));
+                    candidates.Add((bName, worldPos, dSq));
                 }
             }
 

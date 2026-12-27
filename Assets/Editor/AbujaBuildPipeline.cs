@@ -30,6 +30,7 @@ public static class AbujaBuildPipeline
         PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
         PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel25;
         PlayerSettings.Android.targetSdkVersion = (AndroidSdkVersions)35;
+        PlayerSettings.Android.bundleVersionCode = 2;
 
         const string iconPath = "Assets/Art/app_icon.png";
         Texture2D iconTex = AssetDatabase.LoadAssetAtPath<Texture2D>(iconPath);
@@ -47,26 +48,12 @@ public static class AbujaBuildPipeline
             PlayerSettings.SetIcons(NamedBuildTarget.Android, new[] { iconTex }, IconKind.Application);
             PlayerSettings.SetIcons(NamedBuildTarget.Android, new[] { iconTex }, IconKind.Any);
 
-            PlatformIconKind[] androidKinds =
+            PlatformIcon[] adaptiveIcons = PlayerSettings.GetPlatformIcons(NamedBuildTarget.Android, AndroidPlatformIconKind.Adaptive);
+            if (adaptiveIcons != null && adaptiveIcons.Length > 0)
             {
-                AndroidPlatformIconKind.Adaptive,
-                AndroidPlatformIconKind.Round,
-                AndroidPlatformIconKind.Legacy
-            };
-            foreach (PlatformIconKind kind in androidKinds)
-            {
-                PlatformIcon[] icons = PlayerSettings.GetPlatformIcons(NamedBuildTarget.Android, kind);
-                if (icons != null && icons.Length > 0)
-                {
-                    for (int i = 0; i < icons.Length; i++)
-                    {
-                        if (icons[i].maxLayerCount > 1)
-                            icons[i].SetTextures(iconTex, iconTex);
-                        else
-                            icons[i].SetTextures(iconTex);
-                    }
-                    PlayerSettings.SetPlatformIcons(NamedBuildTarget.Android, kind, icons);
-                }
+                for (int i = 0; i < adaptiveIcons.Length; i++)
+                    adaptiveIcons[i].SetTextures(iconTex, iconTex);
+                PlayerSettings.SetPlatformIcons(NamedBuildTarget.Android, AndroidPlatformIconKind.Adaptive, adaptiveIcons);
             }
         }
 
