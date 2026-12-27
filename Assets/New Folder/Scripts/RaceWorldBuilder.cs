@@ -3093,7 +3093,7 @@ public static class RaceWorldBuilder
         return normTex;
     }
 
-    static Material CreateAsphaltMaterial(bool includeRoadMarkings)
+    public static Material CreateAsphaltMaterial(bool includeRoadMarkings)
     {
         Shader wetShader = Shader.Find("Abuja/WetAsphalt");
         Material material;
@@ -3404,7 +3404,7 @@ public static class RaceWorldBuilder
         return fallback;
     }
 
-    static Material CreateLateriteShoulderMaterial()
+    public static Material CreateLateriteShoulderMaterial()
     {
         Material mat = CreateMaterial("Runtime_LateriteShoulder", Color.white, 0.12f, 0.0f);
         const int size = 256;

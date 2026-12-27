@@ -173,6 +173,16 @@ public class RaceProgressTracker : MonoBehaviour
         careerCredits = PlayerPrefs.GetInt("AbujaStreetRace_CareerCredits", 2500);
         RivalCarAI.ActiveDifficulty = (RivalCarAI.DifficultyLevel)Mathf.Clamp(PlayerPrefs.GetInt("AbujaStreetRace_Difficulty", 1), 0, 2);
         careerUnlockedEvent = CareerEventModes.Length - 1;
+        int corridorTargetMode = PlayerPrefs.GetInt("AbujaCorridor_TargetMode", -1);
+        if (corridorTargetMode >= 0 && corridorTargetMode < CareerEventModes.Length)
+        {
+            PlayerPrefs.DeleteKey("AbujaCorridor_TargetMode");
+            PlayerPrefs.Save();
+            selectedCareerEvent = CareerEventModes[corridorTargetMode];
+            StartCareerEvent();
+            return;
+        }
+
         selectedCareerEvent = RaceBootstrap.RaceCourseMode.AbujaGrandCircuit_7_02KM;
         careerMenuOpen = true;
         IsCareerMenuActive = true;

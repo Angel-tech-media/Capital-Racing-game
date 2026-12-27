@@ -81,7 +81,7 @@ namespace AbujaRush.Vehicles
 
             Collider col = glass.GetComponent<Collider>();
             if (col != null)
-                Destroy(col);
+                DestroyImmediate(col);
 
             Renderer rend = glass.GetComponent<Renderer>();
             if (rend != null)

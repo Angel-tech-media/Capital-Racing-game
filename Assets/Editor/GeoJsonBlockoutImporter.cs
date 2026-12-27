@@ -182,7 +182,9 @@ public class GeoJsonBlockoutImporter : EditorWindow
                 Match hm = Regex.Match(feat, @"""height""\s*:\s*""?(\d+(?:\.\d+)?)");
                 if (hm.Success && float.TryParse(hm.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out float parsedH))
                     h = Mathf.Clamp(parsedH, 3.5f, 120f);
-                GameObject bObj = CreateBuildingBlock($"Bldg_{bldgCount++}", pts, h, matBuilding);
+                Match nm = Regex.Match(feat, @"""name""\s*:\s*""([^""]+)""");
+                string bName = nm.Success ? $"Bldg_{bldgCount++}_{nm.Groups[1].Value}" : $"Bldg_{bldgCount++}";
+                GameObject bObj = CreateBuildingBlock(bName, pts, h, matBuilding);
                 bObj.transform.SetParent(buildingsParent.transform);
             }
             else if (isPark && isPoly && pts.Count >= 3)

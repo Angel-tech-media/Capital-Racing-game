@@ -146,10 +146,13 @@ public class PlayerCarController : MonoBehaviour
         EnsureInitialized();
     }
 
+    public static bool IsCorridorMode => UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == "AbujaCorridor";
+
     void EnsureInitialized()
     {
         // Always ensure the V5 open-horizon 2.05km+ Abuja world is active, even after a Unity Editor Play Mode hot-reload
-        RaceWorldBuilder.EnsureCleanWorld();
+        if (!IsCorridorMode)
+            RaceWorldBuilder.EnsureCleanWorld();
         CreateNitroVFX();
 
         if (runtimeInitialized && rb != null)
@@ -462,6 +465,14 @@ public class PlayerCarController : MonoBehaviour
         if (nitroAmount >= nitroCapacity * 0.25f)
         {
             isShockwaveActive = true;
+        }
+    }
+
+    public void TriggerPerfectNitro()
+    {
+        if (nitroAmount > 0.05f && rb != null)
+        {
+            rb.AddForce(transform.forward * (nitroAccelerationBonus * 0.85f), ForceMode.VelocityChange);
         }
     }
 
@@ -1081,7 +1092,8 @@ public class PlayerCarController : MonoBehaviour
     public void ResetCar(Vector3 position, Quaternion rotation)
     {
         EnsureInitialized();
-        RaceWorldBuilder.DisableLegacySceneRoadObstacles();
+        if (!IsCorridorMode)
+            RaceWorldBuilder.DisableLegacySceneRoadObstacles();
         currentYaw = rotation.eulerAngles.y;
         Quaternion lockedRotation = Quaternion.Euler(0f, currentYaw, 0f);
         transform.SetPositionAndRotation(position, lockedRotation);

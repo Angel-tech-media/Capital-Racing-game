@@ -324,6 +324,9 @@ public class RaceBootstrap : MonoBehaviour
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void CreateRaceSystems()
     {
+        if (SceneManager.GetActiveScene().name == "AbujaCorridor")
+            return;
+
         EnsureRealGisCoursesLoaded();
         Application.targetFrameRate = 60;
         Screen.sleepTimeout = SleepTimeout.NeverSleep;
@@ -336,7 +339,7 @@ public class RaceBootstrap : MonoBehaviour
 
         if (Object.FindFirstObjectByType<EventSystem>() == null)
         {
-            GameObject evObj = new GameObject("EventSystem", typeof(EventSystem), typeof(StandaloneInputModule));
+            GameObject evObj = new GameObject("EventSystem", typeof(EventSystem), typeof(UnityEngine.InputSystem.UI.InputSystemUIInputModule));
             SceneManager.MoveGameObjectToScene(evObj, SceneManager.GetActiveScene());
         }
 

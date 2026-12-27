@@ -245,7 +245,7 @@ public class RivalCarAI : MonoBehaviour
 
         // Apply smooth high-speed forward movement and vertical terrain/flyover tracking
         Vector3 newPos = rb.position + (transform.forward * currentSpeed * Time.fixedDeltaTime);
-        float roadY = RaceWorldBuilder.GetRoadSurfaceY(newPos.x, newPos.z, 0f) + 0.67f;
+        float roadY = (PlayerCarController.IsCorridorMode ? 0f : RaceWorldBuilder.GetRoadSurfaceY(newPos.x, newPos.z, 0f)) + 0.67f;
         float prevY = rb.position.y;
         newPos.y = Mathf.MoveTowards(prevY, roadY, 18.0f * Time.fixedDeltaTime);
 
@@ -261,7 +261,8 @@ public class RivalCarAI : MonoBehaviour
                 Vector3 closest = Vector3.Lerp(prevWp, target, proj);
                 if (Vector2.Distance(new Vector2(newPos.x, newPos.z), new Vector2(closest.x, closest.z)) > 26f)
                 {
-                    newPos = new Vector3(closest.x, RaceWorldBuilder.GetRoadSurfaceY(closest.x, closest.z, 0f) + 0.67f, closest.z);
+                    float recY = (PlayerCarController.IsCorridorMode ? 0f : RaceWorldBuilder.GetRoadSurfaceY(closest.x, closest.z, 0f)) + 0.67f;
+                    newPos = new Vector3(closest.x, recY, closest.z);
                     currentSpeed = Mathf.Min(currentSpeed, 22f);
                 }
             }

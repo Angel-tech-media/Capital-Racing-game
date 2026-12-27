@@ -1,111 +1,57 @@
-using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.EnhancedTouch;
+using UnityEngine.InputSystem.UI;
 using UnityEngine.UI;
+using Touch = UnityEngine.InputSystem.EnhancedTouch.Touch;
 
-public class TouchHoldButton : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IPointerExitHandler
-{
-    public bool IsHeld => heldPointers.Count > 0;
-    public bool releaseOnExit = false;
-    public System.Action OnPressed;
-    public System.Action OnReleased;
-    public System.Action OnDoubleTap;
-
-    private readonly HashSet<int> heldPointers = new HashSet<int>();
-    private float lastTapTime = -10f;
-    private Image bgImage;
-    private Color baseColor;
-    private Color pressedColor;
-
-    public void InitializeVisuals(Image image, Color normal, Color active)
-    {
-        bgImage = image;
-        baseColor = normal;
-        pressedColor = active;
-        if (bgImage != null)
-            bgImage.color = baseColor;
-    }
-
-    public void OnPointerDown(PointerEventData eventData)
-    {
-        heldPointers.Add(eventData.pointerId);
-        if (bgImage != null)
-            bgImage.color = pressedColor;
-
-        AbujaRush.Core.AbujaHaptics.PulseTap();
-
-        if (Time.unscaledTime - lastTapTime < 0.36f)
-        {
-            OnDoubleTap?.Invoke();
-            lastTapTime = -10f;
-        }
-        else
-        {
-            lastTapTime = Time.unscaledTime;
-        }
-
-        OnPressed?.Invoke();
-    }
-
-    public void OnPointerUp(PointerEventData eventData)
-    {
-        heldPointers.Remove(eventData.pointerId);
-        if (heldPointers.Count == 0)
-            Release();
-    }
-
-    public void OnPointerExit(PointerEventData eventData)
-    {
-        if (!releaseOnExit)
-            return;
-        heldPointers.Remove(eventData.pointerId);
-        if (heldPointers.Count == 0)
-            Release();
-    }
-
-    void OnDisable()
-    {
-        Release();
-    }
-
-    public void Release()
-    {
-        bool wasHeld = heldPointers.Count > 0;
-        heldPointers.Clear();
-        if (bgImage != null)
-            bgImage.color = baseColor;
-        if (wasHeld)
-            OnReleased?.Invoke();
-    }
-}
-
+/// <summary>
+/// Asphalt-style Tap-to-Steer mobile & editor touch controls built on Unity 6 Input System (EnhancedTouch).
+/// - Whole left/right screen halves steer left/right (auto-accelerate enabled)
+/// - Bottom-left circular Drift / Brake button (hold while steering to drift)
+/// - Bottom-right circular Nitro button with live fuel ring (tap = boost, timing tap = perfect boost, 2x tap full = shockwave)
+/// </summary>
 public class MobileTouchControls : MonoBehaviour
 {
     public static MobileTouchControls Instance { get; private set; }
+
+    [Header("Tap to Steer Tuning")]
+    [Range(0.5f, 2.0f)] public float steerSensitivity = 1.0f;
+    [Range(4f, 25f)] public float steerRampSpeed = 12f;
+    public bool autoAccelerate = true;
+    public bool hapticOnPress = true;
 
     private GameObject controlsRoot;
     private bool visible;
     private bool manualOverrideSet;
 
-    private TouchHoldButton wholeLeftSteerZone;
-    private TouchHoldButton wholeRightSteerZone;
-    private TouchHoldButton steerLeftBtn;
-    private TouchHoldButton steerRightBtn;
-    private TouchHoldButton driftBtn;
-    private TouchHoldButton nitroBtn;
-    private TouchHoldButton brakeBtn;
-    private TouchHoldButton gasBtn;
+    private Image leftZoneGlow;
+    private Image rightZoneGlow;
+    private Text leftHintText;
+    private Text rightHintText;
 
-    private Image nitroBg;
+    private RectTransform driftBtnRect;
+    private Image driftRingImg;
+    private Image driftFillImg;
+
+    private RectTransform nitroBtnRect;
+    private Image nitroFuelRing;
+    private Image nitroFillImg;
     private Text nitroLabel;
-    private Text autoGasLabel;
-    private Image autoGasBg;
-    private Text steerModeLabel;
-    private Image steerModeBg;
 
     private PlayerCarController player;
     private RaceProgressTracker tracker;
     private CameraFollow camFollow;
+
+    private float smoothedSteerInput;
+    private float nitroTapStartTime = -10f;
+    private float lastNitroTapTime = -10f;
+    private bool wasDriftHeld;
+    private bool wasNitroHeld;
+
+    private static Sprite cachedCircleSprite;
+    private static Sprite cachedRingSprite;
 
     public bool IsTouchVisible => visible;
 
@@ -116,7 +62,7 @@ public class MobileTouchControls : MonoBehaviour
 
         if (Object.FindFirstObjectByType<EventSystem>() == null)
         {
-            GameObject evObj = new GameObject("EventSystem", typeof(EventSystem), typeof(StandaloneInputModule));
+            GameObject evObj = new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
             Object.DontDestroyOnLoad(evObj);
         }
 
@@ -128,6 +74,12 @@ public class MobileTouchControls : MonoBehaviour
         existing.BuildUI(canvas, font);
     }
 
+    void OnEnable()
+    {
+        if (!EnhancedTouchSupport.enabled)
+            EnhancedTouchSupport.Enable();
+    }
+
     public void SetTouchVisible(bool show, bool isUserToggle = true)
     {
         if (isUserToggle)
@@ -136,13 +88,7 @@ public class MobileTouchControls : MonoBehaviour
         if (controlsRoot != null)
             controlsRoot.SetActive(show);
 
-        if (show)
-            PlayerCarController.AutoAccelerateMobile = true;
-        else
-            PlayerCarController.AutoAccelerateMobile = false;
-
-        UpdateAutoGasButtonText();
-        UpdateSteerModeVisuals();
+        PlayerCarController.AutoAccelerateMobile = show && autoAccelerate;
     }
 
     public void ToggleVisibility()
@@ -155,9 +101,14 @@ public class MobileTouchControls : MonoBehaviour
         if (controlsRoot != null)
             return;
 
-        Font useFont = font != null ? font : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        if (!EnhancedTouchSupport.enabled)
+            EnhancedTouchSupport.Enable();
 
-        controlsRoot = new GameObject("AsphaltMobileTouchControls", typeof(RectTransform));
+        Font useFont = font != null ? font : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        Color emerald = new Color(0.18f, 0.86f, 0.52f, 1f);
+        Color darkBg = new Color(0.05f, 0.08f, 0.11f, 0.86f);
+
+        controlsRoot = new GameObject("AsphaltTapToSteerHUD", typeof(RectTransform));
         controlsRoot.transform.SetParent(canvas.transform, false);
         RectTransform rootRt = controlsRoot.GetComponent<RectTransform>();
         rootRt.anchorMin = Vector2.zero;
@@ -165,163 +116,105 @@ public class MobileTouchControls : MonoBehaviour
         rootRt.offsetMin = Vector2.zero;
         rootRt.offsetMax = Vector2.zero;
 
-        // Ensure touch layer sits above background HUD text without blocking Pause / Career overlays created later
-        // (Pause, Career, and Scoreboard panels are children at higher sibling index)
+        // Subtle Left/Right screen-half hold glow & hints (no arrows, no gas pedal)
+        leftZoneGlow = CreateScreenHalfOverlay(controlsRoot.transform, "LeftHalfGlow", new Vector2(0f, 0f), new Vector2(0.5f, 1f));
+        rightZoneGlow = CreateScreenHalfOverlay(controlsRoot.transform, "RightHalfGlow", new Vector2(0.5f, 0f), new Vector2(1f, 1f));
+        leftHintText = CreateFloatingHint(controlsRoot.transform, useFont, "Hold to steer left", new Vector2(0.22f, 0.50f));
+        rightHintText = CreateFloatingHint(controlsRoot.transform, useFont, "Hold to steer right", new Vector2(0.78f, 0.50f));
 
-        // --- ASPHALT WHOLE-SCREEN LEFT / RIGHT STEERING ZONES (behind all action buttons) ---
-        Color zoneIdle = new Color(0f, 0f, 0f, 0f);
-        Color zoneActive = new Color(0.18f, 0.42f, 1f, 0.08f);
-        wholeLeftSteerZone = CreateFullZoneButton(controlsRoot.transform, "WholeLeftSteerZone", new Vector2(0f, 0f), new Vector2(0.5f, 1f), zoneIdle, zoneActive);
-        wholeRightSteerZone = CreateFullZoneButton(controlsRoot.transform, "WholeRightSteerZone", new Vector2(0.5f, 0f), new Vector2(1f, 1f), zoneIdle, zoneActive);
+        // --- BOTTOM LEFT: LARGE CIRCULAR DRIFT / BRAKE BUTTON ---
+        GameObject driftObj = new GameObject("BtnDriftBrake", typeof(RectTransform), typeof(Image));
+        driftObj.transform.SetParent(controlsRoot.transform, false);
+        driftBtnRect = driftObj.GetComponent<RectTransform>();
+        driftBtnRect.anchorMin = new Vector2(0f, 0f);
+        driftBtnRect.anchorMax = new Vector2(0f, 0f);
+        driftBtnRect.pivot = new Vector2(0.5f, 0.5f);
+        driftBtnRect.anchoredPosition = new Vector2(130f, 130f);
+        driftBtnRect.sizeDelta = new Vector2(156f, 156f);
+        driftFillImg = driftObj.GetComponent<Image>();
+        driftFillImg.sprite = GetCircleSprite();
+        driftFillImg.color = darkBg;
+        driftFillImg.raycastTarget = false;
 
-        // --- BOTTOM LEFT: VISUAL CHEVRONS + DRIFT/360 ---
-        Color steerCol = new Color(0.05f, 0.14f, 0.22f, 0.56f);
-        Color steerActive = new Color(0.08f, 0.55f, 0.85f, 0.90f);
-        steerLeftBtn = CreateHoldButton(controlsRoot.transform, useFont, "BtnSteerLeft", "◀", new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(30f, 184f), new Vector2(138f, 118f), 40, steerCol, steerActive);
-        steerRightBtn = CreateHoldButton(controlsRoot.transform, useFont, "BtnSteerRight", "▶", new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(184f, 184f), new Vector2(138f, 118f), 40, steerCol, steerActive);
+        GameObject driftRingObj = new GameObject("DriftRing", typeof(RectTransform), typeof(Image));
+        driftRingObj.transform.SetParent(driftBtnRect, false);
+        RectTransform drRt = driftRingObj.GetComponent<RectTransform>();
+        drRt.anchorMin = Vector2.zero; drRt.anchorMax = Vector2.one; drRt.offsetMin = Vector2.zero; drRt.offsetMax = Vector2.zero;
+        driftRingImg = driftRingObj.GetComponent<Image>();
+        driftRingImg.sprite = GetRingSprite();
+        driftRingImg.color = emerald;
+        driftRingImg.raycastTarget = false;
 
-        Color driftCol = new Color(0.28f, 0.18f, 0.04f, 0.80f);
-        Color driftActive = new Color(1f, 0.65f, 0.08f, 0.96f);
-        driftBtn = CreateHoldButton(controlsRoot.transform, useFont, "BtnDriftSpin", "DRIFT\n<size=14>2x TAP: 360°</size>", new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(30f, 316f), new Vector2(195f, 84f), 21, driftCol, driftActive);
-        driftBtn.OnDoubleTap = () =>
+        CreateButtonText(driftBtnRect, useFont, "≈≈", 44, new Vector2(0f, 6f), Color.white);
+        CreateButtonText(driftBtnRect, useFont, "Drift / Rev", 16, new Vector2(0f, -94f), new Color(0.85f, 0.92f, 0.90f));
+
+        // --- BOTTOM RIGHT: LARGE CIRCULAR NITRO BUTTON WITH RADIAL FUEL RING ---
+        GameObject nitroObj = new GameObject("BtnNitro", typeof(RectTransform), typeof(Image));
+        nitroObj.transform.SetParent(controlsRoot.transform, false);
+        nitroBtnRect = nitroObj.GetComponent<RectTransform>();
+        nitroBtnRect.anchorMin = new Vector2(1f, 0f);
+        nitroBtnRect.anchorMax = new Vector2(1f, 0f);
+        nitroBtnRect.pivot = new Vector2(0.5f, 0.5f);
+        nitroBtnRect.anchoredPosition = new Vector2(-130f, 130f);
+        nitroBtnRect.sizeDelta = new Vector2(156f, 156f);
+        nitroFillImg = nitroObj.GetComponent<Image>();
+        nitroFillImg.sprite = GetCircleSprite();
+        nitroFillImg.color = darkBg;
+        nitroFillImg.raycastTarget = false;
+
+        GameObject nitroBgRing = new GameObject("NitroBgRing", typeof(RectTransform), typeof(Image));
+        nitroBgRing.transform.SetParent(nitroBtnRect, false);
+        RectTransform nbr = nitroBgRing.GetComponent<RectTransform>();
+        nbr.anchorMin = Vector2.zero; nbr.anchorMax = Vector2.one; nbr.offsetMin = Vector2.zero; nbr.offsetMax = Vector2.zero;
+        Image nbrImg = nitroBgRing.GetComponent<Image>();
+        nbrImg.sprite = GetRingSprite();
+        nbrImg.color = new Color(0.35f, 0.35f, 0.38f, 0.55f);
+        nbrImg.raycastTarget = false;
+
+        GameObject nitroRingObj = new GameObject("NitroFuelRing", typeof(RectTransform), typeof(Image));
+        nitroRingObj.transform.SetParent(nitroBtnRect, false);
+        RectTransform nrr = nitroRingObj.GetComponent<RectTransform>();
+        nrr.anchorMin = Vector2.zero; nrr.anchorMax = Vector2.one; nrr.offsetMin = Vector2.zero; nrr.offsetMax = Vector2.zero;
+        nitroFuelRing = nitroRingObj.GetComponent<Image>();
+        nitroFuelRing.sprite = GetRingSprite();
+        nitroFuelRing.type = Image.Type.Filled;
+        nitroFuelRing.fillMethod = Image.FillMethod.Radial360;
+        nitroFuelRing.fillOrigin = (int)Image.Origin360.Top;
+        nitroFuelRing.fillClockwise = true;
+        nitroFuelRing.color = emerald;
+        nitroFuelRing.raycastTarget = false;
+
+        nitroLabel = CreateButtonText(nitroBtnRect, useFont, "⚡", 46, new Vector2(0f, 4f), emerald);
+        CreateButtonText(nitroBtnRect, useFont, "Nitro", 16, new Vector2(0f, -94f), new Color(0.85f, 0.92f, 0.90f));
+
+        // --- TOP RIGHT: CLEAN CIRCULAR PAUSE (EXIT TO MENU) BUTTON + CAM ---
+        CreateTopCircleButton(controlsRoot.transform, useFont, "TouchPauseBtn", "||", new Vector2(-54f, -54f), 74f, emerald, () =>
         {
             EnsureRefs();
-            if (player != null && player.controlsEnabled)
-            {
-                AbujaRush.Core.AbujaHaptics.PulseDriftStart();
-                player.TriggerSpin360();
-            }
-        };
-
-        // --- BOTTOM RIGHT: NITRO / SHOCKWAVE, BRAKE, AUTO/GAS, STEER MODE ---
-        Color nitroCol = new Color(0.02f, 0.34f, 0.48f, 0.84f);
-        Color nitroActive = new Color(0.75f, 0.15f, 1f, 0.98f);
-        nitroBtn = CreateHoldButton(controlsRoot.transform, useFont, "BtnNitroShock", "⚡ NITRO\n<size=14>2x TAP: SHOCKWAVE</size>", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-30f, 184f), new Vector2(200f, 132f), 24, nitroCol, nitroActive);
-        nitroBg = nitroBtn.GetComponent<Image>();
-        nitroLabel = nitroBtn.GetComponentInChildren<Text>();
-        nitroBtn.OnPressed = () => AbujaRush.Core.AbujaHaptics.PulseNitro();
-        nitroBtn.OnDoubleTap = () =>
-        {
-            EnsureRefs();
-            if (player != null && player.controlsEnabled)
-            {
-                AbujaRush.Core.AbujaHaptics.PulseShockwave();
-                player.TriggerShockwave();
-            }
-        };
-
-        Color brakeCol = new Color(0.45f, 0.06f, 0.08f, 0.80f);
-        Color brakeActive = new Color(0.92f, 0.15f, 0.18f, 0.96f);
-        brakeBtn = CreateHoldButton(controlsRoot.transform, useFont, "BtnBrake", "BRAKE\n<size=11>+SIDE: DRIFT</size>", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-246f, 184f), new Vector2(134f, 92f), 19, brakeCol, brakeActive);
-
-        Color gasCol = new Color(0.02f, 0.35f, 0.18f, 0.82f);
-        Color gasActive = new Color(0.05f, 0.78f, 0.38f, 0.96f);
-        gasBtn = CreateHoldButton(controlsRoot.transform, useFont, "BtnAutoGas", "AUTO: ON", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-246f, 290f), new Vector2(134f, 62f), 15, gasCol, gasActive);
-        autoGasBg = gasBtn.GetComponent<Image>();
-        autoGasLabel = gasBtn.GetComponentInChildren<Text>();
-        gasBtn.gameObject.SetActive(false); // Managed cleanly in Pause / Settings to keep driving HUD uncluttered
-        gasBtn.OnDoubleTap = () =>
-        {
-            PlayerCarController.AutoAccelerateMobile = !PlayerCarController.AutoAccelerateMobile;
-            UpdateAutoGasButtonText();
-        };
-
-        // --- CLEAN TOP-RIGHT GRAPHITE HUD BAR (ONLY MAP, CAM, PAUSE) ---
-        GameObject topBar = new GameObject("TopTouchActionBar", typeof(RectTransform));
-        topBar.transform.SetParent(controlsRoot.transform, false);
-        RectTransform barRt = topBar.GetComponent<RectTransform>();
-        barRt.anchorMin = new Vector2(1f, 1f);
-        barRt.anchorMax = new Vector2(1f, 1f);
-        barRt.pivot = new Vector2(1f, 1f);
-        barRt.anchoredPosition = new Vector2(-22f, -18f);
-        barRt.sizeDelta = new Vector2(280f, 48f);
-
-        CreateActionButton(topBar.transform, useFont, "TouchMapBtn", "MAP", new Vector2(-94f, 0f), new Vector2(84f, 44f), () => { EnsureRefs(); tracker?.ToggleFullScreenMap(); });
-        CreateActionButton(topBar.transform, useFont, "TouchCamBtn", "CAM", new Vector2(-2f, 0f), new Vector2(84f, 44f), () => { EnsureRefs(); camFollow?.ToggleCameraView(); });
-        CreateActionButton(topBar.transform, useFont, "TouchPauseBtn", "PAUSE", new Vector2(90f, 0f), new Vector2(88f, 44f), () => { EnsureRefs(); tracker?.TogglePauseFromUI(); });
+            if (tracker != null)
+                tracker.TogglePauseFromUI();
+            else if (AbujaRush.Core.AbujaCorridorMenuController.Instance != null)
+                AbujaRush.Core.AbujaCorridorMenuController.Instance.SetMenuOpen(true);
+        });
+        CreateTopCircleButton(controlsRoot.transform, useFont, "TouchCamBtn", "CAM", new Vector2(-144f, -54f), 62f, new Color(0.184f, 0.42f, 1f), () => { EnsureRefs(); camFollow?.ToggleCameraView(); });
 
         if (!manualOverrideSet)
-        {
             visible = Application.isMobilePlatform;
-        }
         controlsRoot.SetActive(visible);
-        if (visible)
-            PlayerCarController.AutoAccelerateMobile = true;
-        UpdateAutoGasButtonText();
-        UpdateSteerModeVisuals();
-    }
-
-    void CreateSteerModeToggle(Transform parent, Font font)
-    {
-        GameObject go = new GameObject("BtnSteerMode", typeof(RectTransform), typeof(Image), typeof(Button));
-        go.transform.SetParent(parent, false);
-        RectTransform rt = go.GetComponent<RectTransform>();
-        rt.anchorMin = new Vector2(1f, 0f);
-        rt.anchorMax = new Vector2(1f, 0f);
-        rt.pivot = new Vector2(1f, 0f);
-        rt.anchoredPosition = new Vector2(-30f, 326f);
-        rt.sizeDelta = new Vector2(200f, 44f);
-
-        steerModeBg = go.GetComponent<Image>();
-        Button btn = go.GetComponent<Button>();
-        btn.targetGraphic = steerModeBg;
-        btn.onClick.AddListener(() =>
-        {
-            AbujaRush.Core.AbujaHaptics.PulseTap();
-            AbujaRush.Core.AbujaGameSettings.SetTiltSteerEnabled(!PlayerCarController.TiltSteerEnabled);
-            UpdateSteerModeVisuals();
-        });
-        steerModeLabel = CreateButtonText(go.transform, font, "STEER: TOUCH", 14);
-        go.SetActive(false); // Controlled cleanly from Main Menu & Pause Settings to keep driving HUD uncluttered
-    }
-
-    void UpdateSteerModeVisuals()
-    {
-        bool tilt = PlayerCarController.TiltSteerEnabled;
-        if (steerModeLabel != null)
-            steerModeLabel.text = tilt ? "STEER: TILT (GYRO)" : "STEER: TOUCH SIDES";
-        if (steerModeBg != null)
-            steerModeBg.color = tilt ? new Color(0.18f, 0.42f, 1f, 0.88f) : new Color(0.07f, 0.12f, 0.24f, 0.84f);
-
-        if (wholeLeftSteerZone != null) wholeLeftSteerZone.gameObject.SetActive(!tilt);
-        if (wholeRightSteerZone != null) wholeRightSteerZone.gameObject.SetActive(!tilt);
-        if (steerLeftBtn != null) steerLeftBtn.gameObject.SetActive(!tilt);
-        if (steerRightBtn != null) steerRightBtn.gameObject.SetActive(!tilt);
-    }
-
-    void UpdateAutoGasButtonText()
-    {
-        if (autoGasLabel != null)
-        {
-            autoGasLabel.text = PlayerCarController.AutoAccelerateMobile
-                ? "AUTO: ON\n<size=11>2x: MANUAL</size>"
-                : "HOLD GAS\n<size=11>2x: AUTO</size>";
-        }
-        if (autoGasBg != null)
-        {
-            autoGasBg.color = PlayerCarController.AutoAccelerateMobile
-                ? new Color(0.02f, 0.42f, 0.22f, 0.86f)
-                : new Color(0.08f, 0.24f, 0.14f, 0.80f);
-        }
+        PlayerCarController.AutoAccelerateMobile = visible && autoAccelerate;
     }
 
     void EnsureRefs()
     {
-        if (player == null)
-            player = Object.FindFirstObjectByType<PlayerCarController>();
-        if (tracker == null)
-            tracker = Object.FindFirstObjectByType<RaceProgressTracker>();
-        if (camFollow == null)
-            camFollow = Object.FindFirstObjectByType<CameraFollow>();
+        if (player == null) player = Object.FindFirstObjectByType<PlayerCarController>();
+        if (tracker == null) tracker = Object.FindFirstObjectByType<RaceProgressTracker>();
+        if (camFollow == null) camFollow = Object.FindFirstObjectByType<CameraFollow>();
     }
 
     void Update()
     {
-        // PC preview toggle hotkey [H]
-        if (!AbujaRaceChatManager.IsTypingChat && Input.GetKeyDown(KeyCode.H))
-        {
+        if (!AbujaRaceChatManager.IsTypingChat && Keyboard.current != null && Keyboard.current.hKey.wasPressedThisFrame)
             ToggleVisibility();
-        }
 
         EnsureRefs();
         if (player == null)
@@ -333,161 +226,241 @@ public class MobileTouchControls : MonoBehaviour
             return;
         }
 
-        if (wholeLeftSteerZone != null && wholeLeftSteerZone.gameObject.activeSelf == PlayerCarController.TiltSteerEnabled)
-            UpdateSteerModeVisuals();
+        PlayerCarController.AutoAccelerateMobile = autoAccelerate;
 
-        float steer = 0f;
-        if (PlayerCarController.TiltSteerEnabled)
-        {
-            float tiltX = Input.acceleration.x;
-            if (Mathf.Abs(tiltX) > 0.07f)
-                steer = Mathf.Clamp(tiltX * 2.2f * AbujaRush.Core.AbujaGameSettings.TouchSensitivity, -1.25f, 1.25f);
-        }
-        else
-        {
-            bool leftHeld = (steerLeftBtn != null && steerLeftBtn.IsHeld) || (wholeLeftSteerZone != null && wholeLeftSteerZone.IsHeld);
-            bool rightHeld = (steerRightBtn != null && steerRightBtn.IsHeld) || (wholeRightSteerZone != null && wholeRightSteerZone.IsHeld);
+        bool leftHeld = false;
+        bool rightHeld = false;
+        bool driftButtonHeld = false;
+        bool nitroButtonHeld = false;
+        bool nitroJustPressed = false;
 
-            // Direct multi-touch screen-half fallback so sliding/multi-finger touches never drop steering
-            if (Input.touchCount > 0 && EventSystem.current != null)
+        float halfW = Screen.width * 0.5f;
+
+        // 1. Unity 6 Input System Multi-Touch (Android / iOS / Touchscreens)
+        foreach (var touch in Touch.activeTouches)
+        {
+            if (touch.phase == UnityEngine.InputSystem.TouchPhase.Ended ||
+                touch.phase == UnityEngine.InputSystem.TouchPhase.Canceled)
+                continue;
+
+            Vector2 pos = touch.screenPosition;
+            if (pos.y > Screen.height * 0.84f)
+                continue;
+
+            if (IsInsideCircle(driftBtnRect, pos))
             {
-                float halfW = Screen.width * 0.5f;
-                for (int t = 0; t < Input.touchCount; t++)
-                {
-                    Touch touch = Input.GetTouch(t);
-                    if (touch.phase == TouchPhase.Ended || touch.phase == TouchPhase.Canceled)
-                        continue;
-                    // Ignore touches over top HUD bar or bottom-right Brake/Nitro/Drift buttons
-                    if (touch.position.y > Screen.height * 0.82f)
-                        continue;
-                    if (brakeBtn != null && RectTransformUtility.RectangleContainsScreenPoint(brakeBtn.GetComponent<RectTransform>(), touch.position))
-                        continue;
-                    if (nitroBtn != null && RectTransformUtility.RectangleContainsScreenPoint(nitroBtn.GetComponent<RectTransform>(), touch.position))
-                        continue;
-                    if (driftBtn != null && RectTransformUtility.RectangleContainsScreenPoint(driftBtn.GetComponent<RectTransform>(), touch.position))
-                        continue;
+                driftButtonHeld = true;
+            }
+            else if (IsInsideCircle(nitroBtnRect, pos))
+            {
+                nitroButtonHeld = true;
+                if (touch.phase == UnityEngine.InputSystem.TouchPhase.Began)
+                    nitroJustPressed = true;
+            }
+            else
+            {
+                if (pos.x < halfW) leftHeld = true;
+                else rightHeld = true;
+            }
+        }
 
-                    if (touch.position.x < halfW) leftHeld = true;
+        // 2. Unity Editor Mouse Testing Fallback (hold left/right half or buttons with mouse)
+        if (Touch.activeTouches.Count == 0 && Mouse.current != null && Mouse.current.leftButton.isPressed)
+        {
+            Vector2 pos = Mouse.current.position.ReadValue();
+            if (pos.y <= Screen.height * 0.84f)
+            {
+                if (IsInsideCircle(driftBtnRect, pos))
+                    driftButtonHeld = true;
+                else if (IsInsideCircle(nitroBtnRect, pos))
+                {
+                    nitroButtonHeld = true;
+                    if (Mouse.current.leftButton.wasPressedThisFrame)
+                        nitroJustPressed = true;
+                }
+                else
+                {
+                    if (pos.x < halfW) leftHeld = true;
                     else rightHeld = true;
                 }
             }
-
-            if (leftHeld && !rightHeld) steer -= 1f;
-            if (rightHeld && !leftHeld) steer += 1f;
-            steer = Mathf.Clamp(steer * AbujaRush.Core.AbujaGameSettings.TouchSensitivity, -1.25f, 1.25f);
         }
 
-        bool rawBrake = brakeBtn != null && brakeBtn.IsHeld;
-        // Asphalt mechanic: holding Brake while touching Left/Right (or tilting) initiates a drift in that direction
-        bool asphaltBrakeDrift = rawBrake && Mathf.Abs(steer) > 0.15f && player.ForwardSpeed > 6f;
-        bool drift = (driftBtn != null && driftBtn.IsHeld) || asphaltBrakeDrift;
-        bool brake = rawBrake && !asphaltBrakeDrift;
-        bool nitro = nitroBtn != null && nitroBtn.IsHeld;
-        float throttle = (gasBtn != null && gasBtn.IsHeld) ? 1f : 0f;
+        // Haptics & Nitro Timing / Shockwave
+        if (driftButtonHeld && !wasDriftHeld && hapticOnPress)
+            AbujaRush.Core.AbujaHaptics.PulseTap();
+        wasDriftHeld = driftButtonHeld;
 
-        player.SetTouchInputs(steer, throttle, brake, drift, nitro);
-
-        // Pulse Nitro touch pad purple when Shockwave is ready
-        if (nitroBg != null && !nitro)
+        if (nitroJustPressed)
         {
-            bool shockReady = player.NitroPercent >= 0.30f;
+            if (hapticOnPress) AbujaRush.Core.AbujaHaptics.PulseNitro();
+            float now = Time.unscaledTime;
+
+            // Double-tap on full bar -> Shockwave
+            if (now - lastNitroTapTime < 0.36f && player.NitroPercent >= 0.90f)
+            {
+                if (hapticOnPress) AbujaRush.Core.AbujaHaptics.PulseShockwave();
+                player.TriggerShockwave();
+                lastNitroTapTime = -10f;
+            }
+            // Timing tap while Nitro is active -> Perfect Nitro Boost
+            else if (player.IsNitroActive && (now - nitroTapStartTime) >= 0.25f && (now - nitroTapStartTime) <= 0.75f)
+            {
+                if (hapticOnPress) AbujaRush.Core.AbujaHaptics.PulseShockwave();
+                player.TriggerPerfectNitro();
+            }
+            else if (!player.IsNitroActive)
+            {
+                nitroTapStartTime = now;
+            }
+            lastNitroTapTime = now;
+        }
+        wasNitroHeld = nitroButtonHeld;
+
+        // Smooth Tap-to-Steer response
+        float targetSteer = 0f;
+        if (leftHeld && !rightHeld) targetSteer = -1f;
+        else if (rightHeld && !leftHeld) targetSteer = 1f;
+
+        smoothedSteerInput = Mathf.MoveTowards(smoothedSteerInput, targetSteer * steerSensitivity, steerRampSpeed * Time.unscaledDeltaTime);
+
+        // Hold Drift/Rev while steering at speed = Drift; hold Drift/Rev straight or slow = Brake / Reverse
+        bool isSteering = Mathf.Abs(smoothedSteerInput) > 0.12f;
+        bool drift = driftButtonHeld && isSteering && player.ForwardSpeed > 8f;
+        bool brake = driftButtonHeld && !drift;
+
+        player.SetTouchInputs(smoothedSteerInput, autoAccelerate ? 1f : 0f, brake, drift, nitroButtonHeld);
+
+        // Update Visual Glows & Nitro Fuel Ring
+        if (leftZoneGlow != null) leftZoneGlow.color = leftHeld ? new Color(0.18f, 0.86f, 0.52f, 0.10f) : Color.clear;
+        if (rightZoneGlow != null) rightZoneGlow.color = rightHeld ? new Color(0.18f, 0.86f, 0.52f, 0.10f) : Color.clear;
+        if (leftHintText != null) leftHintText.color = new Color(1f, 1f, 1f, leftHeld ? 0.65f : 0.22f);
+        if (rightHintText != null) rightHintText.color = new Color(1f, 1f, 1f, rightHeld ? 0.65f : 0.22f);
+
+        if (driftFillImg != null)
+            driftFillImg.color = driftButtonHeld ? new Color(0.12f, 0.45f, 0.28f, 0.94f) : new Color(0.05f, 0.08f, 0.11f, 0.86f);
+        if (nitroFillImg != null)
+            nitroFillImg.color = nitroButtonHeld ? new Color(0.12f, 0.36f, 0.58f, 0.94f) : new Color(0.05f, 0.08f, 0.11f, 0.86f);
+
+        if (nitroFuelRing != null)
+        {
+            nitroFuelRing.fillAmount = Mathf.Clamp01(player.NitroPercent);
             if (player.IsShockwaveActive)
-                nitroBg.color = new Color(0.75f, 0.15f, 1f, 0.95f);
-            else if (shockReady)
-                nitroBg.color = Color.Lerp(new Color(0.02f, 0.34f, 0.48f, 0.84f), new Color(0.55f, 0.12f, 0.85f, 0.90f), 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 5f));
+                nitroFuelRing.color = new Color(0.78f, 0.25f, 1f, 1f);
+            else if (player.IsNitroActive)
+                nitroFuelRing.color = new Color(0.20f, 0.85f, 1f, 1f);
             else
-                nitroBg.color = new Color(0.02f, 0.34f, 0.48f, 0.84f);
+                nitroFuelRing.color = new Color(0.18f, 0.86f, 0.52f, 1f);
         }
     }
 
-    static TouchHoldButton CreateFullZoneButton(Transform parent, string name, Vector2 anchorMin, Vector2 anchorMax, Color normalColor, Color pressedColor)
+    static bool IsInsideCircle(RectTransform rt, Vector2 screenPos)
     {
-        GameObject go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(TouchHoldButton));
-        go.transform.SetParent(parent, false);
-        RectTransform rt = go.GetComponent<RectTransform>();
-        rt.anchorMin = anchorMin;
-        rt.anchorMax = anchorMax;
-        rt.offsetMin = Vector2.zero;
-        rt.offsetMax = Vector2.zero;
-
-        Image img = go.GetComponent<Image>();
-        img.color = normalColor;
-        img.raycastTarget = true;
-
-        TouchHoldButton btn = go.GetComponent<TouchHoldButton>();
-        btn.InitializeVisuals(img, normalColor, pressedColor);
-        return btn;
+        if (rt == null || !rt.gameObject.activeInHierarchy)
+            return false;
+        Vector2 localPos;
+        if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(rt, screenPos, null, out localPos))
+            return false;
+        float radius = Mathf.Min(rt.rect.width, rt.rect.height) * 0.58f;
+        return localPos.sqrMagnitude <= radius * radius;
     }
 
-    static TouchHoldButton CreateHoldButton(Transform parent, Font font, string name, string label, Vector2 anchor, Vector2 pivot, Vector2 anchoredPos, Vector2 size, int fontSize, Color normalColor, Color pressedColor)
+    static Image CreateScreenHalfOverlay(Transform parent, string name, Vector2 anchorMin, Vector2 anchorMax)
     {
-        GameObject go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(TouchHoldButton));
+        GameObject go = new GameObject(name, typeof(RectTransform), typeof(Image));
         go.transform.SetParent(parent, false);
-
         RectTransform rt = go.GetComponent<RectTransform>();
-        rt.anchorMin = anchor;
-        rt.anchorMax = anchor;
-        rt.pivot = pivot;
-        rt.anchoredPosition = anchoredPos;
-        rt.sizeDelta = size;
-
+        rt.anchorMin = anchorMin; rt.anchorMax = anchorMax; rt.offsetMin = Vector2.zero; rt.offsetMax = Vector2.zero;
         Image img = go.GetComponent<Image>();
-        img.color = normalColor;
-        img.raycastTarget = true;
-
-        TouchHoldButton btn = go.GetComponent<TouchHoldButton>();
-        btn.InitializeVisuals(img, normalColor, pressedColor);
-
-        CreateButtonText(go.transform, font, label, fontSize);
-        return btn;
+        img.color = Color.clear;
+        img.raycastTarget = false;
+        return img;
     }
 
-    static void CreateActionButton(Transform parent, Font font, string name, string label, Vector2 anchoredPos, Vector2 size, UnityEngine.Events.UnityAction onClick)
+    static Text CreateFloatingHint(Transform parent, Font font, string text, Vector2 anchor)
+    {
+        GameObject go = new GameObject("Hint", typeof(RectTransform), typeof(Text));
+        go.transform.SetParent(parent, false);
+        RectTransform rt = go.GetComponent<RectTransform>();
+        rt.anchorMin = anchor; rt.anchorMax = anchor; rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.anchoredPosition = Vector2.zero; rt.sizeDelta = new Vector2(320f, 44f);
+        Text t = go.GetComponent<Text>();
+        t.font = font; t.text = text; t.fontSize = 20; t.fontStyle = FontStyle.Bold;
+        t.color = new Color(1f, 1f, 1f, 0.22f); t.alignment = TextAnchor.MiddleCenter; t.raycastTarget = false;
+        return t;
+    }
+
+    static void CreateTopCircleButton(Transform parent, Font font, string name, string label, Vector2 anchoredPos, float size, Color ringColor, UnityEngine.Events.UnityAction onClick)
     {
         GameObject go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
         go.transform.SetParent(parent, false);
-
         RectTransform rt = go.GetComponent<RectTransform>();
-        rt.anchorMin = new Vector2(0.5f, 0.5f);
-        rt.anchorMax = new Vector2(0.5f, 0.5f);
-        rt.pivot = new Vector2(0.5f, 0.5f);
-        rt.anchoredPosition = anchoredPos;
-        rt.sizeDelta = size;
+        rt.anchorMin = new Vector2(1f, 1f); rt.anchorMax = new Vector2(1f, 1f); rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.anchoredPosition = anchoredPos; rt.sizeDelta = new Vector2(size, size);
+        Image bg = go.GetComponent<Image>();
+        bg.sprite = GetCircleSprite();
+        bg.color = new Color(0.08f, 0.11f, 0.15f, 0.88f);
+        go.GetComponent<Button>().onClick.AddListener(onClick);
 
-        Image img = go.GetComponent<Image>();
-        img.color = new Color(0.11f, 0.13f, 0.17f, 0.90f); // Graphite pill
+        GameObject ring = new GameObject("Ring", typeof(RectTransform), typeof(Image));
+        ring.transform.SetParent(rt, false);
+        RectTransform rrt = ring.GetComponent<RectTransform>();
+        rrt.anchorMin = Vector2.zero; rrt.anchorMax = Vector2.one; rrt.offsetMin = Vector2.zero; rrt.offsetMax = Vector2.zero;
+        Image rImg = ring.GetComponent<Image>();
+        rImg.sprite = GetRingSprite();
+        rImg.color = ringColor;
+        rImg.raycastTarget = false;
 
-        Button b = go.GetComponent<Button>();
-        b.targetGraphic = img;
-        ColorBlock cb = b.colors;
-        cb.normalColor = new Color(0.11f, 0.13f, 0.17f, 0.90f);
-        cb.highlightedColor = new Color(0.18f, 0.42f, 1f, 0.95f);
-        cb.pressedColor = new Color(0.18f, 0.42f, 1f, 1f);
-        b.colors = cb;
-        b.onClick.AddListener(onClick);
-
-        CreateButtonText(go.transform, font, label, 15);
+        CreateButtonText(rt, font, label, size > 70f ? 24 : 15, Vector2.zero, Color.white);
     }
 
-    static Text CreateButtonText(Transform parent, Font font, string content, int fontSize)
+    static Text CreateButtonText(Transform parent, Font font, string content, int fontSize, Vector2 offset, Color color)
     {
         GameObject txtObj = new GameObject("Label", typeof(RectTransform), typeof(Text));
         txtObj.transform.SetParent(parent, false);
         Text txt = txtObj.GetComponent<Text>();
-        txt.font = font;
-        txt.text = content;
-        txt.fontSize = fontSize;
-        txt.fontStyle = FontStyle.Bold;
-        txt.color = Color.white;
-        txt.alignment = TextAnchor.MiddleCenter;
-        txt.supportRichText = true;
-        txt.raycastTarget = false;
-
+        txt.font = font; txt.text = content; txt.fontSize = fontSize; txt.fontStyle = FontStyle.Bold;
+        txt.color = color; txt.alignment = TextAnchor.MiddleCenter; txt.raycastTarget = false;
         RectTransform trt = txt.GetComponent<RectTransform>();
-        trt.anchorMin = Vector2.zero;
-        trt.anchorMax = Vector2.one;
-        trt.offsetMin = new Vector2(4f, 4f);
-        trt.offsetMax = new Vector2(-4f, -4f);
+        trt.anchorMin = Vector2.zero; trt.anchorMax = Vector2.one; trt.anchoredPosition = offset;
+        trt.sizeDelta = new Vector2(180f, 50f);
         return txt;
+    }
+
+    static Sprite GetCircleSprite()
+    {
+        if (cachedCircleSprite != null) return cachedCircleSprite;
+        const int s = 128;
+        Texture2D tex = new Texture2D(s, s, TextureFormat.RGBA32, false);
+        float r = s * 0.5f;
+        for (int y = 0; y < s; y++)
+            for (int x = 0; x < s; x++)
+            {
+                float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(r, r));
+                float a = Mathf.Clamp01(r - d);
+                tex.SetPixel(x, y, new Color(1f, 1f, 1f, a));
+            }
+        tex.Apply();
+        cachedCircleSprite = Sprite.Create(tex, new Rect(0, 0, s, s), new Vector2(0.5f, 0.5f));
+        return cachedCircleSprite;
+    }
+
+    static Sprite GetRingSprite()
+    {
+        if (cachedRingSprite != null) return cachedRingSprite;
+        const int s = 128;
+        Texture2D tex = new Texture2D(s, s, TextureFormat.RGBA32, false);
+        float rOuter = s * 0.5f;
+        float rInner = rOuter - 9f;
+        for (int y = 0; y < s; y++)
+            for (int x = 0; x < s; x++)
+            {
+                float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(rOuter, rOuter));
+                float a = Mathf.Clamp01(rOuter - d) * Mathf.Clamp01(d - rInner);
+                tex.SetPixel(x, y, new Color(1f, 1f, 1f, a));
+            }
+        tex.Apply();
+        cachedRingSprite = Sprite.Create(tex, new Rect(0, 0, s, s), new Vector2(0.5f, 0.5f));
+        return cachedRingSprite;
     }
 }
