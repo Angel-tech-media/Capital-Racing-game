@@ -70,6 +70,12 @@ namespace AbujaRush.UI
             AsphaltPostProcessManager.Instance?.SetCinematicDepthOfField(false);
         }
 
+        public void ToggleGarage()
+        {
+            IsGarageOpen = !IsGarageOpen;
+            if (IsGarageOpen) IsCreditsOpen = false;
+        }
+
         void Update()
         {
             if (!AbujaRaceChatManager.IsTypingChat)

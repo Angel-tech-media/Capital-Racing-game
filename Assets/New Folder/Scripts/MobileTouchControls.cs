@@ -199,15 +199,16 @@ public class MobileTouchControls : MonoBehaviour
         barRt.anchorMax = new Vector2(0.5f, 1f);
         barRt.pivot = new Vector2(0.5f, 1f);
         barRt.anchoredPosition = new Vector2(105f, -18f);
-        barRt.sizeDelta = new Vector2(596f, 52f);
+        barRt.sizeDelta = new Vector2(680f, 52f);
 
-        CreateActionButton(topBar.transform, useFont, "TouchMapBtn", "MAP", new Vector2(-252f, 0f), new Vector2(78f, 44f), () => { EnsureRefs(); tracker?.ToggleFullScreenMap(); });
-        CreateActionButton(topBar.transform, useFont, "TouchCamBtn", "CAM", new Vector2(-168f, 0f), new Vector2(78f, 44f), () => { EnsureRefs(); camFollow?.ToggleCameraView(); });
-        CreateActionButton(topBar.transform, useFont, "TouchChatBtn", "CHAT", new Vector2(-84f, 0f), new Vector2(78f, 44f), () => { AbujaRaceChatManager.Instance?.ToggleChatComposer(); });
-        CreateActionButton(topBar.transform, useFont, "TouchJumpBtn", "JUMP", new Vector2(0f, 0f), new Vector2(78f, 44f), () => { EnsureRefs(); player?.TeleportToBridge(); });
-        CreateActionButton(topBar.transform, useFont, "TouchSkyBtn", "SKY", new Vector2(84f, 0f), new Vector2(78f, 44f), () => { EnsureRefs(); player?.CycleTimeOfDay(); });
-        CreateActionButton(topBar.transform, useFont, "TouchRadioBtn", "RADIO", new Vector2(168f, 0f), new Vector2(78f, 44f), () => { AbujaRadioManager.Instance?.CycleStation(1); });
-        CreateActionButton(topBar.transform, useFont, "TouchPauseBtn", "PAUSE", new Vector2(252f, 0f), new Vector2(78f, 44f), () => { EnsureRefs(); tracker?.TogglePauseFromUI(); });
+        CreateActionButton(topBar.transform, useFont, "TouchMapBtn", "MAP", new Vector2(-294f, 0f), new Vector2(78f, 44f), () => { EnsureRefs(); tracker?.ToggleFullScreenMap(); });
+        CreateActionButton(topBar.transform, useFont, "TouchCamBtn", "CAM", new Vector2(-210f, 0f), new Vector2(78f, 44f), () => { EnsureRefs(); camFollow?.ToggleCameraView(); });
+        CreateActionButton(topBar.transform, useFont, "TouchChatBtn", "CHAT", new Vector2(-126f, 0f), new Vector2(78f, 44f), () => { AbujaRaceChatManager.Instance?.ToggleChatComposer(); });
+        CreateActionButton(topBar.transform, useFont, "TouchJumpBtn", "JUMP", new Vector2(-42f, 0f), new Vector2(78f, 44f), () => { EnsureRefs(); player?.TeleportToBridge(); });
+        CreateActionButton(topBar.transform, useFont, "TouchSkyBtn", "SKY", new Vector2(42f, 0f), new Vector2(78f, 44f), () => { EnsureRefs(); player?.CycleTimeOfDay(); });
+        CreateActionButton(topBar.transform, useFont, "TouchRadioBtn", "RADIO", new Vector2(126f, 0f), new Vector2(78f, 44f), () => { AbujaRadioManager.Instance?.CycleStation(1); });
+        CreateActionButton(topBar.transform, useFont, "TouchGarageBtn", "GARAGE", new Vector2(210f, 0f), new Vector2(78f, 44f), () => { AbujaRush.UI.AbujaIntroAndGarageUI.EnsureInstance().ToggleGarage(); });
+        CreateActionButton(topBar.transform, useFont, "TouchPauseBtn", "PAUSE", new Vector2(294f, 0f), new Vector2(78f, 44f), () => { EnsureRefs(); tracker?.TogglePauseFromUI(); });
 
         if (!manualOverrideSet)
         {
@@ -266,6 +267,7 @@ public class MobileTouchControls : MonoBehaviour
         float steer = 0f;
         if (steerLeftBtn != null && steerLeftBtn.IsHeld) steer -= 1f;
         if (steerRightBtn != null && steerRightBtn.IsHeld) steer += 1f;
+        steer = Mathf.Clamp(steer * AbujaRush.Core.AbujaGameSettings.TouchSensitivity, -1.25f, 1.25f);
 
         bool brake = brakeBtn != null && brakeBtn.IsHeld;
         bool drift = driftBtn != null && driftBtn.IsHeld;
