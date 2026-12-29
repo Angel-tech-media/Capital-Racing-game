@@ -15,6 +15,7 @@ public class SupercarRig
     public Transform[] frontWheelSteerPivots;
     public Transform steeringWheelTransform;
     public Transform cockpitCameraAnchor;
+    public Transform attackLimbTransform;
     public Light nitroLight;
     public Light underglowLight;
     public Light headlightL;
@@ -37,7 +38,7 @@ public static class SupercarMeshBuilder
     private static Material cachedSkidMat;
     private static Material cachedSmokeMat;
 
-    public static SupercarRig Build(Transform parentCar, Color bodyColor, Color stripeColor, Color underglowColor, bool isPlayer)
+    public static SupercarRig Build(Transform parentCar, Color bodyColor, Color stripeColor, Color underglowColor, bool isPlayer, VehicleKind vehicleKind = VehicleKind.Supercar)
     {
         // Hide default primitive renderer on root collider object
         Renderer rootRenderer = parentCar.GetComponent<Renderer>();
@@ -92,6 +93,31 @@ public static class SupercarMeshBuilder
             stuntVisualRoot = bodyRoot.transform,
             exhaustFlameMat = exhaustFlameMat
         };
+
+        if (vehicleKind == VehicleKind.Superbike)
+        {
+            AbujaVehicleMeshBuilder.BuildSuperbike(
+                bodyRoot.transform, rig, bodyColor, stripeColor, underglowColor, isPlayer,
+                paintMat, carbonMat, canopyGlassMat, stripeMat, drlHeadlightMat, taillightMat,
+                rimMat, brakeDiscMat, exhaustFlameMat);
+            return rig;
+        }
+        if (vehicleKind == VehicleKind.KekeNapep)
+        {
+            AbujaVehicleMeshBuilder.BuildKekeNapep(
+                bodyRoot.transform, rig, bodyColor, stripeColor, underglowColor, isPlayer,
+                paintMat, carbonMat, canopyGlassMat, stripeMat, drlHeadlightMat, taillightMat,
+                rimMat, brakeDiscMat, exhaustFlameMat);
+            return rig;
+        }
+        if (vehicleKind == VehicleKind.DanfoBus)
+        {
+            AbujaVehicleMeshBuilder.BuildDanfoBus(
+                bodyRoot.transform, rig, bodyColor, stripeColor, underglowColor, isPlayer,
+                paintMat, carbonMat, canopyGlassMat, stripeMat, drlHeadlightMat, taillightMat,
+                rimMat, brakeDiscMat, exhaustFlameMat);
+            return rig;
+        }
 
         // Optional drop-in real 3D supercar prefab from Assets/Resources/Models/PlayerCar or RivalCar
         GameObject customModel;
@@ -282,7 +308,7 @@ public static class SupercarMeshBuilder
         rig.cockpitCameraAnchor = camAnchor.transform;
     }
 
-    static Light BuildUnderglowLight(Transform parent, Color underglowColor, bool isPlayer)
+    internal static Light BuildUnderglowLight(Transform parent, Color underglowColor, bool isPlayer)
     {
         GameObject ugObj = new GameObject("UnderglowLight");
         ugObj.transform.SetParent(parent, false);
@@ -295,7 +321,7 @@ public static class SupercarMeshBuilder
         return ug;
     }
 
-    static Light BuildHeadlightSpot(Transform parent, string name, Vector3 localPos, bool isPlayer)
+    internal static Light BuildHeadlightSpot(Transform parent, string name, Vector3 localPos, bool isPlayer)
     {
         GameObject hlObj = new GameObject(name);
         hlObj.transform.SetParent(parent, false);
@@ -320,7 +346,7 @@ public static class SupercarMeshBuilder
         return beam;
     }
 
-    static void AttachPlayerExtras(Transform bodyRoot, SupercarRig rig, Material exhaustFlameMat)
+    internal static void AttachPlayerExtras(Transform bodyRoot, SupercarRig rig, Material exhaustFlameMat)
     {
         Shader auraShader = Shader.Find("Sprites/Default") ?? Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Standard");
         Material auraMat = new Material(auraShader);
@@ -616,7 +642,7 @@ public static class SupercarMeshBuilder
         return go;
     }
 
-    static GameObject CreatePrimitiveVisual(Transform parent, string partName, PrimitiveType type, Vector3 localPos, Vector3 localScale, Quaternion localRot, Material mat)
+    internal static GameObject CreatePrimitiveVisual(Transform parent, string partName, PrimitiveType type, Vector3 localPos, Vector3 localScale, Quaternion localRot, Material mat)
     {
         GameObject go = GameObject.CreatePrimitive(type);
         go.name = partName;
@@ -739,7 +765,7 @@ public static class SupercarMeshBuilder
         return ps;
     }
 
-    static Material CreateCarPaintMaterial(Color baseColor, Color emissionColor, float smoothness, float metallic, float clearCoat, float clearCoatSmooth, float rimStrength)
+    internal static Material CreateCarPaintMaterial(Color baseColor, Color emissionColor, float smoothness, float metallic, float clearCoat, float clearCoatSmooth, float rimStrength)
     {
         Shader shader = Shader.Find("Abuja/CarPaintFresnel");
         if (shader == null || !shader.isSupported)
@@ -858,7 +884,7 @@ public static class SupercarMeshBuilder
         rdr.receiveShadows = false;
     }
 
-    static Material CreateMaterial(Color baseColor, Color emissionColor, float smoothness, float metallic)
+    internal static Material CreateMaterial(Color baseColor, Color emissionColor, float smoothness, float metallic)
     {
         Shader shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
         Material mat = new Material(shader);

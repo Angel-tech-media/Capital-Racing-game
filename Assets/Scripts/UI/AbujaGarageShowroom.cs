@@ -141,7 +141,8 @@ namespace AbujaRush.UI
             if (playerCar != null)
             {
                 playerCar.ApplyLivery(SelectedCarIndex);
-                if (profiles != null && profiles.Length > 0)
+                var liv = PlayerCarController.Liveries[SelectedCarIndex];
+                if (liv.vehicleKind == VehicleKind.Supercar && profiles != null && profiles.Length > 0)
                 {
                     VehicleProfileSO p = profiles[SelectedCarIndex % profiles.Length];
                     if (p != null) playerCar.ApplyVehicleProfile(p);
@@ -157,6 +158,22 @@ namespace AbujaRush.UI
 
         public void GetCarStats(out float speedNorm, out float accelNorm, out float handlingNorm, out float nitroNorm)
         {
+            var liv = PlayerCarController.Liveries[SelectedCarIndex % PlayerCarController.Liveries.Length];
+            if (liv.vehicleKind == VehicleKind.Superbike)
+            {
+                speedNorm = 0.94f; accelNorm = 0.96f; handlingNorm = 0.88f; nitroNorm = 0.84f;
+                return;
+            }
+            if (liv.vehicleKind == VehicleKind.KekeNapep)
+            {
+                speedNorm = 0.68f; accelNorm = 0.82f; handlingNorm = 0.98f; nitroNorm = 0.90f;
+                return;
+            }
+            if (liv.vehicleKind == VehicleKind.DanfoBus)
+            {
+                speedNorm = 0.74f; accelNorm = 0.70f; handlingNorm = 0.68f; nitroNorm = 0.95f;
+                return;
+            }
             if (profiles != null && profiles.Length > 0)
             {
                 VehicleProfileSO p = profiles[SelectedCarIndex % profiles.Length];
@@ -185,7 +202,7 @@ namespace AbujaRush.UI
             currentCarObj.transform.SetParent(turntablePivot, false);
             currentCarObj.transform.localPosition = Vector3.zero;
             currentCarObj.transform.localRotation = Quaternion.Euler(0f, 25f, 0f);
-            SupercarMeshBuilder.Build(currentCarObj.transform, liv.bodyColor, liv.stripeColor, liv.underglowColor, false);
+            SupercarMeshBuilder.Build(currentCarObj.transform, liv.bodyColor, liv.stripeColor, liv.underglowColor, false, liv.vehicleKind);
         }
 
         void Update()

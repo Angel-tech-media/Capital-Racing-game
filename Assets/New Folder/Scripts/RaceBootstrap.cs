@@ -331,14 +331,14 @@ public class RaceBootstrap : MonoBehaviour
         sceneHookRegistered = true;
         SceneManager.sceneLoaded += (scene, mode) =>
         {
-            if (scene.name != "AbujaCorridor")
+            if (scene.name == "SampleScene")
                 CreateRaceSystems();
         };
     }
 
     static void CreateRaceSystems()
     {
-        if (SceneManager.GetActiveScene().name == "AbujaCorridor")
+        if (SceneManager.GetActiveScene().name != "SampleScene")
             return;
 
         EnsureRealGisCoursesLoaded();

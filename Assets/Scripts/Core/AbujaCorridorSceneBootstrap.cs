@@ -24,12 +24,20 @@ namespace AbujaRush.Core
         private Image[] trackBgs;
         private Image[] carCardBorders;
         private int activeTab;
-        private int selectedTrack; // 0 = Within City Centre, 1 = City Gate -> City Centre
+        private int selectedTrack; // 0 = City Gate F1 Grand Prix, 1 = Within City Centre, 2 = City Gate -> City Centre, 3..7 = Full Abuja
+        private bool isF1CircuitMode;
+        private int f1PlayerLap = 1;
+        private const int F1TotalLaps = 3;
+        private int f1SectorMask;
+        private int f1NearestSampleIdx;
         private Text garageCarTitle;
         private RectTransform[] garageStatFills;
         private Text steerBtnText;
         private Text hapticsBtnText;
         private Text graphicsBtnText;
+        private Image catClassicBg;
+        private Image catMadMaxBg;
+        private GameObject specialAttackHudBtn;
         private Text multiStatusText;
         private Text multiLanBtnText;
         private Text multiChallengeText;
@@ -91,6 +99,14 @@ namespace AbujaRush.Core
             hudObj.GetComponent<Image>().raycastTarget = false;
             topRaceHudText = MakeLabel(rt, font, "1ST / 6  •  00:00", Vector2.zero, new Vector2(440f, 40f), 20, Color.white, FontStyle.Bold);
             topRaceHudText.raycastTarget = false;
+
+            // Mad Max Special Attack Button (bottom-center-right, active only in Mad Max mode while driving)
+            Button spBtn = MakeButton(canvas.transform, font, "SpecialAttackBtn", "⚡ SPECIAL (F)", new Vector2(360f, -380f), new Vector2(220f, 64f), 20, new Color(0.88f, 0.30f, 0.08f, 0.92f), () =>
+            {
+                if (playerCar != null) playerCar.TriggerSpecialAttack();
+            });
+            specialAttackHudBtn = spBtn.gameObject;
+            specialAttackHudBtn.SetActive(false);
         }
 
         void BuildCrowdCheerAudio()
@@ -132,6 +148,8 @@ namespace AbujaRush.Core
 
             bool driving = (menuPanel == null || !menuPanel.activeSelf) && Time.timeScale > 0.01f;
             topRaceHudText.transform.parent.gameObject.SetActive(driving);
+            if (specialAttackHudBtn != null)
+                specialAttackHudBtn.SetActive(driving && AbujaRush.Racing.AbujaRaceCategoryState.IsMadMax);
             if (!driving)
                 return;
 
@@ -140,20 +158,70 @@ namespace AbujaRush.Core
 
             int posRank = 1;
             float playerDistToFinish = Vector3.Distance(playerCar.transform.position, finishLinePos);
-            foreach (var r in Object.FindObjectsByType<RivalCarAI>(FindObjectsSortMode.None))
+            float playerProgressMeters = 0f;
+
+            if (isF1CircuitMode && AbujaRush.Environment.CityGateF1TrackBuilder.Instance != null)
             {
-                if (Vector3.Distance(r.transform.position, finishLinePos) < playerDistToFinish)
-                    posRank++;
+                var f1 = AbujaRush.Environment.CityGateF1TrackBuilder.Instance;
+                var pts = f1.CircuitPoints;
+                int bestIdx = 0;
+                float bestSq = float.MaxValue;
+                for (int i = 0; i < pts.Length; i++)
+                {
+                    float sq = (playerCar.transform.position - pts[i]).sqrMagnitude;
+                    if (sq < bestSq) { bestSq = sq; bestIdx = i; }
+                }
+                f1NearestSampleIdx = bestIdx;
+                float frac = bestIdx / (float)pts.Length;
+                if (frac > 0.20f && frac < 0.40f) f1SectorMask |= 1;
+                if (frac > 0.45f && frac < 0.65f) f1SectorMask |= 2;
+                if (frac > 0.70f && frac < 0.90f) f1SectorMask |= 4;
+                playerProgressMeters = (f1PlayerLap - 1) * f1.TotalCircuitLength + frac * f1.TotalCircuitLength;
+
+                foreach (var r in Object.FindObjectsByType<RivalCarAI>(FindObjectsSortMode.None))
+                {
+                    if (r.TotalCircuitProgress > playerProgressMeters)
+                        posRank++;
+                }
+            }
+            else
+            {
+                foreach (var r in Object.FindObjectsByType<RivalCarAI>(FindObjectsSortMode.None))
+                {
+                    if (Vector3.Distance(r.transform.position, finishLinePos) < playerDistToFinish)
+                        posRank++;
+                }
             }
 
             string ord = posRank == 1 ? "1ST" : posRank == 2 ? "2ND" : posRank == 3 ? "3RD" : posRank + "TH";
             int mins = Mathf.FloorToInt(raceElapsedTime / 60f);
             float secs = raceElapsedTime % 60f;
+            string lapTag = isF1CircuitMode ? $"LAP {Mathf.Min(f1PlayerLap, F1TotalLaps)}/{F1TotalLaps}   •   " : "";
             topRaceHudText.text = raceFinished
                 ? $"FINISH!  {ord} PLACE  •  {mins:00}:{secs:00.0}"
-                : $"{ord} / 6   •   {mins:00}:{secs:00.0}   •   {playerCar.SpeedKmh:F0} KM/H";
+                : $"{ord} / 6   •   {lapTag}{mins:00}:{secs:00.0}   •   {playerCar.SpeedKmh:F0} KM/H";
 
-            if (!raceFinished && Vector3.Distance(playerCar.transform.position, finishLinePos) < 16f)
+            if (!raceFinished && isF1CircuitMode)
+            {
+                if (f1SectorMask == 7 && playerDistToFinish < 18f)
+                {
+                    f1SectorMask = 0;
+                    f1PlayerLap++;
+                    PlayCrowdCheer();
+                    AbujaHaptics.PulseTap();
+                    if (f1PlayerLap > F1TotalLaps)
+                    {
+                        raceFinished = true;
+                        AbujaHaptics.PulseShockwave();
+                        StopRaceAndShowScoreboard(ord, mins, secs);
+                    }
+                    else
+                    {
+                        AsphaltArcadeManager.Instance?.ShowArcadePopup($"<color=#2ee684>🏁 LAP {f1PlayerLap} / {F1TotalLaps} — CITY GATE!</color>", 1.8f);
+                    }
+                }
+            }
+            else if (!raceFinished && Vector3.Distance(playerCar.transform.position, finishLinePos) < 16f)
             {
                 raceFinished = true;
                 PlayCrowdCheer();
@@ -237,11 +305,11 @@ namespace AbujaRush.Core
             Time.timeScale = open ? 0f : 1f;
             if (playerCar != null)
                 playerCar.controlsEnabled = !open;
+            if (MobileTouchControls.Instance != null)
+                MobileTouchControls.Instance.SetTouchVisible(!open, false);
             if (!open)
             {
                 PlayerCarController.AutoAccelerateMobile = true;
-                if (MobileTouchControls.Instance != null)
-                    MobileTouchControls.Instance.SetTouchVisible(true, false);
             }
             if (menuPanel != null)
             {
@@ -257,7 +325,30 @@ namespace AbujaRush.Core
 
         void SpawnOnSelectedTrack()
         {
-            string pieceName = selectedTrack == 0 ? "Piece_AbujaCorridor" : "Piece_Corridors_CityCenterToCityGate_2";
+            raceElapsedTime = 0f;
+            raceFinished = false;
+
+            if (selectedTrack == 0)
+            {
+                isF1CircuitMode = true;
+                f1PlayerLap = 1;
+                f1SectorMask = 0;
+                var f1 = AbujaRush.Environment.CityGateF1TrackBuilder.EnsureBuilt();
+                if (playerCar != null)
+                    playerCar.ResetCar(f1.StartGridCenter, f1.StartGridRotation);
+                if (camFollow != null)
+                    camFollow.SnapToTarget();
+                finishLinePos = f1.FinishLinePosition;
+                if (finishBannerObj != null) Destroy(finishBannerObj);
+                SpawnF1CircuitRivals(f1.StartGridCenter, f1.StartGridRotation, f1.CircuitPoints);
+                if (camFollow != null)
+                    camFollow.SnapToTarget();
+                PlayCrowdCheer();
+                return;
+            }
+
+            isF1CircuitMode = false;
+            string pieceName = selectedTrack == 1 ? "Piece_AbujaCorridor" : "Piece_Corridors_CityCenterToCityGate_2";
             Vector3 pos = new Vector3(0f, 1.5f, 0f);
             Quaternion rot = Quaternion.identity;
             MeshFilter bestMf = null;
@@ -297,6 +388,8 @@ namespace AbujaRush.Core
 
             if (playerCar != null)
                 playerCar.ResetCar(pos, rot);
+            if (camFollow != null)
+                camFollow.SnapToTarget();
 
             raceElapsedTime = 0f;
             raceFinished = false;
@@ -358,6 +451,100 @@ namespace AbujaRush.Core
             tm.characterSize = 0.25f; tm.fontSize = 48; tm.fontStyle = FontStyle.Bold;
             tm.anchor = TextAnchor.MiddleCenter; tm.alignment = TextAlignment.Center;
             tm.color = Color.white;
+        }
+
+        void SpawnF1CircuitRivals(Vector3 startPos, Quaternion startRot, Vector3[] circuitPoints)
+        {
+            foreach (var old in Object.FindObjectsByType<RivalCarAI>(FindObjectsSortMode.None))
+                Destroy(old.gameObject);
+
+            // Clean up any previous Mad Max pursuit/swarm units
+            foreach (var p in Object.FindObjectsByType<AbujaRush.Racing.AbujaMadMaxPursuitAI>(FindObjectsSortMode.None))
+                Destroy(p.gameObject);
+            foreach (var sb in Object.FindObjectsByType<AbujaRush.Racing.AbujaSwarmBiker>(FindObjectsSortMode.None))
+                Destroy(sb.gameObject);
+
+            bool madMax = AbujaRush.Racing.AbujaRaceCategoryState.IsMadMax;
+            VehicleKind playerKind = playerCar != null ? playerCar.CurrentVehicleKind : VehicleKind.Supercar;
+            var rivalKinds = new System.Collections.Generic.List<VehicleKind>(5);
+            if (!madMax)
+            {
+                // CLASSIC: Clean 6-car race
+                for (int i = 0; i < 5; i++) rivalKinds.Add(VehicleKind.Supercar);
+            }
+            else
+            {
+                // MAD MAX: Cars + Bike + Keke + Danfo Bus
+                int bikesNeeded = playerKind == VehicleKind.Superbike ? 0 : 1;
+                int kekesNeeded = playerKind == VehicleKind.KekeNapep ? 0 : 1;
+                int danfosNeeded = playerKind == VehicleKind.DanfoBus ? 0 : 1;
+                int carsNeeded = 5 - bikesNeeded - kekesNeeded - danfosNeeded;
+                for (int i = 0; i < carsNeeded; i++) rivalKinds.Add(VehicleKind.Supercar);
+                for (int i = 0; i < bikesNeeded; i++) rivalKinds.Add(VehicleKind.Superbike);
+                for (int i = 0; i < kekesNeeded; i++) rivalKinds.Add(VehicleKind.KekeNapep);
+                for (int i = 0; i < danfosNeeded; i++) rivalKinds.Add(VehicleKind.DanfoBus);
+            }
+
+            Vector3 fwd = startRot * Vector3.forward;
+            Vector3 right = startRot * Vector3.right;
+
+            // Place all 6 racers in a tight 2x3 F1 starting grid right behind City Gate so everyone sees all 6 together
+            if (playerCar != null)
+                playerCar.ResetCar(startPos + right * -3.4f + fwd * -8f, startRot);
+
+            Vector3[] gridSlots =
+            {
+                right * -3.4f + fwd *  8f,  // Row 1 Left
+                right *  3.4f + fwd *  8f,  // Row 1 Right
+                right * -3.4f + fwd *  0f,  // Row 2 Left
+                right *  3.4f + fwd *  0f,  // Row 2 Right
+                right *  3.4f + fwd * -8f   // Row 3 Right (beside Player)
+            };
+            Color[] rivalColors =
+            {
+                new Color(0.92f, 0.14f, 0.16f),
+                new Color(1.00f, 0.78f, 0.08f),
+                new Color(0.10f, 0.52f, 0.96f),
+                new Color(0.66f, 0.18f, 0.88f),
+                new Color(0.01f, 0.56f, 0.24f)
+            };
+            RivalCarAI.DriverPersonality[] pers =
+            {
+                RivalCarAI.DriverPersonality.Sprinter,
+                RivalCarAI.DriverPersonality.ApexCarver,
+                RivalCarAI.DriverPersonality.AggressiveBlocker,
+                RivalCarAI.DriverPersonality.NitroSpecialist,
+                RivalCarAI.DriverPersonality.Balanced
+            };
+
+            for (int i = 0; i < 5; i++)
+            {
+                VehicleKind k = rivalKinds[i];
+                string tag = k == VehicleKind.Superbike ? "Bike" : (k == VehicleKind.KekeNapep ? "Keke" : (k == VehicleKind.DanfoBus ? "Danfo" : "Car"));
+                float spd = k == VehicleKind.Superbike ? 44f : (k == VehicleKind.KekeNapep ? 37f : (k == VehicleKind.DanfoBus ? 40f : 42f - i * 0.6f));
+                Color col = (k == VehicleKind.KekeNapep || k == VehicleKind.DanfoBus) ? new Color(1.00f, 0.78f, 0.08f) : rivalColors[i];
+
+                GameObject car = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                car.name = $"Rival_{tag}_{i + 1}";
+                car.transform.SetPositionAndRotation(startPos + gridSlots[i], startRot);
+                car.transform.localScale = new Vector3(1.5f, 0.55f, 3.0f);
+                Rigidbody crb = car.AddComponent<Rigidbody>();
+                crb.mass = k == VehicleKind.DanfoBus ? 2600f : 1200f;
+                crb.isKinematic = true;
+                RivalCarAI ai = car.AddComponent<RivalCarAI>();
+                ai.speed = spd;
+                ai.rivalColor = col;
+                ai.personality = pers[i];
+                ai.vehicleKind = k;
+                ai.waypoints = (Vector3[])circuitPoints.Clone();
+            }
+
+            if (madMax)
+            {
+                // Spawn NPF Police + FRSC Road Safety pursuit units in Mad Max category!
+                AbujaRush.Racing.AbujaMadMaxPursuitAI.SpawnPursuitUnit(false, startPos - fwd * 22f + right * -4f, startRot, circuitPoints, 0);
+                AbujaRush.Racing.AbujaMadMaxPursuitAI.SpawnPursuitUnit(true, startPos - fwd * 26f + right * 4f, startRot, circuitPoints, 0);
+            }
         }
 
         void SpawnCorridorRivals(Vector3 startPos, Quaternion startRot, MeshFilter roadMf)
@@ -477,13 +664,25 @@ namespace AbujaRush.Core
                 tabBgs[i] = b.GetComponent<Image>();
             }
 
-            // TAB 0: ALL ABUJA MAPS (2 NEW GEOJSON CORRIDORS + 5 FULL ABUJA TRACKS)
+            // TAB 0: ALL ABUJA MAPS + CLASSIC vs MAD MAX CATEGORY
             tabRace = MakeFullChild(card, "TabRace");
             RectTransform trt = tabRace.GetComponent<RectTransform>();
-            MakeLabel(trt, font, "SELECT YOUR ABUJA TRACK (GEOJSON CORRIDORS + FULL ABUJA CIRCUITS)", new Vector2(0f, 224f), new Vector2(1420f, 40f), 20, new Color(0.68f, 0.78f, 0.96f), FontStyle.Bold);
+            catClassicBg = MakeButton(trt, font, "CatClassic", "🏁 CLASSIC (6 CARS)", new Vector2(-360f, 232f), new Vector2(690f, 48f), 20, new Color(0.13f, 0.16f, 0.22f, 1f), () =>
+            {
+                AbujaHaptics.PulseTap();
+                AbujaRush.Racing.AbujaRaceCategoryState.ActiveCategory = AbujaRush.Racing.RaceCategoryMode.Classic;
+                RefreshUI();
+            }).GetComponent<Image>();
+            catMadMaxBg = MakeButton(trt, font, "CatMadMax", "🔥 MAD MAX NAIJA (BIKES • KEKE • DANFO • POLICE)", new Vector2(360f, 232f), new Vector2(690f, 48f), 19, new Color(0.85f, 0.30f, 0.08f, 1f), () =>
+            {
+                AbujaHaptics.PulseTap();
+                AbujaRush.Racing.AbujaRaceCategoryState.ActiveCategory = AbujaRush.Racing.RaceCategoryMode.MadMax;
+                RefreshUI();
+            }).GetComponent<Image>();
 
             string[] tracks =
             {
+                "0. CITY GATE F1 GRAND PRIX (3-LAP CIRCUIT)  —  City Gate Finish • Cars, Bikes & Keke",
                 "1. WITHIN CITY CENTRE  —  Sani Abacha Way & Independence Ave (GeoJSON)",
                 "2. CITY GATE TO CITY CENTRE  —  Constitution Ave & Nnamdi Azikiwe (GeoJSON)",
                 "3. ABUJA GRAND CIRCUIT (7.02 KM)  —  Central Mosque • Wuse 2 • Jabi Lake",
@@ -496,7 +695,7 @@ namespace AbujaRush.Core
             for (int i = 0; i < tracks.Length; i++)
             {
                 int tIdx = i;
-                Button tb = MakeButton(trt, font, $"Track_{i}", tracks[i], new Vector2(0f, 166f - i * 62f), new Vector2(1420f, 54f), 21, new Color(0.13f, 0.15f, 0.20f, 1f), () =>
+                Button tb = MakeButton(trt, font, $"Track_{i}", tracks[i], new Vector2(0f, 174f - i * 56f), new Vector2(1420f, 48f), 20, new Color(0.13f, 0.15f, 0.20f, 1f), () =>
                 {
                     AbujaHaptics.PulseTap();
                     selectedTrack = tIdx;
@@ -505,10 +704,10 @@ namespace AbujaRush.Core
                 trackBgs[i] = tb.GetComponent<Image>();
             }
 
-            MakeButton(trt, font, "StartRaceBtn", "▶   DRIVE SELECTED TRACK", new Vector2(0f, -304f), new Vector2(620f, 78f), 28, new Color(0.184f, 0.42f, 1f, 1f), () =>
+            MakeButton(trt, font, "StartRaceBtn", "▶   DRIVE SELECTED TRACK", new Vector2(0f, -310f), new Vector2(620f, 74f), 27, new Color(0.184f, 0.42f, 1f, 1f), () =>
             {
                 AbujaHaptics.PulseTap();
-                if (selectedTrack <= 1)
+                if (selectedTrack <= 2)
                 {
                     SpawnOnSelectedTrack();
                     SetMenuOpen(false);
@@ -516,7 +715,7 @@ namespace AbujaRush.Core
                 else
                 {
                     int[] legacyMapModes = { 4, 1, 2, 3, 0 }; // GrandCircuit, AirportCorridor/Banex, JabiLake, CBD, LifeCamp
-                    PlayerPrefs.SetInt("AbujaCorridor_TargetMode", legacyMapModes[selectedTrack - 2]);
+                    PlayerPrefs.SetInt("AbujaCorridor_TargetMode", legacyMapModes[selectedTrack - 3]);
                     PlayerPrefs.Save();
                     Time.timeScale = 1f;
                     SceneManager.LoadScene("SampleScene");
@@ -548,9 +747,20 @@ namespace AbujaRush.Core
             multiCodeInput.placeholder = MakeLabel(irt, font, "ROOM CODE (e.g. A7K2)", Vector2.zero, new Vector2(390f, 52f), 20, new Color(0.55f, 0.60f, 0.70f), FontStyle.Italic);
             multiCodeInput.textComponent = MakeLabel(irt, font, "", Vector2.zero, new Vector2(390f, 52f), 24, Color.white, FontStyle.Bold);
 
-            MakeButton(murt, font, "MpHostOnline", "HOST ONLINE", new Vector2(60f, -94f), new Vector2(320f, 64f), 20, new Color(0.16f, 0.24f, 0.38f, 1f), () => { mp.HostOnlineRace(selectedTrack); RefreshMultiUI(); });
-            MakeButton(murt, font, "MpJoinOnline", "JOIN ONLINE", new Vector2(420f, -94f), new Vector2(320f, 64f), 20, new Color(0.14f, 0.32f, 0.26f, 1f), () => { mp.JoinOnlineRace(multiCodeInput.text); RefreshMultiUI(); });
-            MakeButton(murt, font, "MpEnterTrack", "▶  START MULTIPLAYER RACE", new Vector2(0f, -220f), new Vector2(620f, 76f), 26, new Color(0.184f, 0.42f, 1f, 1f), () => { SpawnOnSelectedTrack(); SetMenuOpen(false); });
+            MakeButton(murt, font, "MpHostOnline", "HOST HOTSPOT / ONLINE", new Vector2(60f, -94f), new Vector2(320f, 64f), 18, new Color(0.16f, 0.24f, 0.38f, 1f), () => { mp.HostOnlineRace(selectedTrack); RefreshMultiUI(); });
+            MakeButton(murt, font, "MpJoinOnline", "JOIN BY CODE", new Vector2(420f, -94f), new Vector2(320f, 64f), 20, new Color(0.14f, 0.32f, 0.26f, 1f), () => { mp.JoinOnlineRace(multiCodeInput.text); RefreshMultiUI(); });
+            MakeButton(murt, font, "MpEnterTrack", "▶  START MULTIPLAYER RACE", new Vector2(0f, -220f), new Vector2(620f, 76f), 26, new Color(0.184f, 0.42f, 1f, 1f), () =>
+            {
+                mp.BroadcastStartRace(selectedTrack);
+                SpawnOnSelectedTrack();
+                SetMenuOpen(false);
+            });
+            mp.OnRemoteStartRace += (remoteTrack) =>
+            {
+                selectedTrack = remoteTrack;
+                SpawnOnSelectedTrack();
+                SetMenuOpen(false);
+            };
 
             // TAB 2: ASPHALT 3D GARAGE SHOWROOM & SETTINGS
             tabGarage = MakeFullChild(card, "TabGarage");
@@ -588,12 +798,12 @@ namespace AbujaRush.Core
             for (int c = 0; c < carCount; c++)
             {
                 int carIdx = c;
-                float cx = -560f + c * 280f;
+                float cx = -575f + c * 230f;
                 var liv = PlayerCarController.Liveries[c];
-                RectTransform cBorder = MakeRect(grt2, $"CarCardBorder_{c}", new Vector2(cx, -238f), new Vector2(266f, 86f), new Color(0.20f, 0.24f, 0.32f, 1f));
+                RectTransform cBorder = MakeRect(grt2, $"CarCardBorder_{c}", new Vector2(cx, -238f), new Vector2(218f, 86f), new Color(0.20f, 0.24f, 0.32f, 1f));
                 carCardBorders[c] = cBorder.GetComponent<Image>();
 
-                Button cardBtn = MakeButton(grt2, font, $"CarCardBtn_{c}", "", new Vector2(cx, -238f), new Vector2(258f, 78f), 14, new Color(0.10f, 0.12f, 0.17f, 1f), () =>
+                Button cardBtn = MakeButton(grt2, font, $"CarCardBtn_{c}", "", new Vector2(cx, -238f), new Vector2(210f, 78f), 14, new Color(0.10f, 0.12f, 0.17f, 1f), () =>
                 {
                     AbujaHaptics.PulseTap();
                     sr.SelectCar(carIdx, playerCar);
@@ -646,6 +856,9 @@ namespace AbujaRush.Core
             if (trackBgs != null)
                 for (int i = 0; i < trackBgs.Length; i++)
                     if (trackBgs[i] != null) trackBgs[i].color = (i == selectedTrack) ? new Color(0.184f, 0.42f, 1f, 1f) : new Color(0.13f, 0.15f, 0.20f, 1f);
+            bool isMadMax = AbujaRush.Racing.AbujaRaceCategoryState.IsMadMax;
+            if (catClassicBg != null) catClassicBg.color = !isMadMax ? new Color(0.184f, 0.42f, 1f, 1f) : new Color(0.13f, 0.16f, 0.22f, 1f);
+            if (catMadMaxBg != null) catMadMaxBg.color = isMadMax ? new Color(0.88f, 0.32f, 0.08f, 1f) : new Color(0.13f, 0.16f, 0.22f, 1f);
 
             if (AbujaGarageShowroom.Instance != null)
             {
@@ -737,6 +950,8 @@ namespace AbujaRush.Core
             {
                 if (scene.name == "AbujaCorridor")
                     OnSceneLoaded();
+                else if (string.IsNullOrEmpty(scene.name) || scene.name == "Untitled")
+                    SceneManager.LoadScene("AbujaCorridor");
             };
         }
 
@@ -777,6 +992,9 @@ namespace AbujaRush.Core
             rb.mass = 1350f;
             PlayerCarController player = carObj.AddComponent<PlayerCarController>();
 
+            var f1Boot = AbujaRush.Environment.CityGateF1TrackBuilder.EnsureBuilt();
+            player.ResetCar(f1Boot.StartGridCenter, f1Boot.StartGridRotation);
+
             Camera mainCam = Camera.main;
             CameraFollow cf = null;
             if (mainCam != null)
@@ -784,6 +1002,7 @@ namespace AbujaRush.Core
                 cf = mainCam.GetComponent<CameraFollow>() ?? mainCam.gameObject.AddComponent<CameraFollow>();
                 cf.target = carObj.transform;
                 cf.enabled = true;
+                cf.SnapToTarget();
             }
 
             if (Object.FindFirstObjectByType<EventSystem>() == null)
@@ -799,7 +1018,7 @@ namespace AbujaRush.Core
             Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             MobileTouchControls.AttachToCanvas(canvas, font);
             if (MobileTouchControls.Instance != null)
-                MobileTouchControls.Instance.SetTouchVisible(true, false);
+                MobileTouchControls.Instance.SetTouchVisible(false, false);
 
             AbujaIntroAndGarageUI.EnsureInstance();
             var menuCtrl = canvasObj.AddComponent<AbujaCorridorMenuController>();
@@ -1171,6 +1390,7 @@ namespace AbujaRush.Core
         private RectTransform mapPanel;
         private RectTransform playerDot;
         private readonly System.Collections.Generic.List<RectTransform> rivalDots = new System.Collections.Generic.List<RectTransform>();
+        private readonly System.Collections.Generic.List<RectTransform> trackDots = new System.Collections.Generic.List<RectTransform>();
         private RivalCarAI[] cachedRivals;
         private bool expanded;
         private const float WorldRangeMeters = 260f;
@@ -1259,6 +1479,36 @@ namespace AbujaRush.Core
                 float rx = Mathf.Clamp(Vector3.Dot(delta, pRight) / range, -1f, 1f) * halfW;
                 float ry = Mathf.Clamp(Vector3.Dot(delta, pFwd) / range, -1f, 1f) * halfH;
                 rivalDots[i].anchoredPosition = new Vector2(rx, ry);
+            }
+
+            // Draw F1 track loop outline when racing City Gate F1 Grand Prix
+            var f1 = AbujaRush.Environment.CityGateF1TrackBuilder.Instance;
+            bool showF1Outline = f1 != null && f1.CircuitPoints != null && Vector3.Distance(pPos, AbujaRush.Environment.CityGateF1TrackBuilder.CircuitOrigin) < 1200f;
+            if (showF1Outline)
+            {
+                int step = 3;
+                int needed = (f1.CircuitPoints.Length + step - 1) / step;
+                while (trackDots.Count < needed)
+                {
+                    var td = CreateDot(mapPanel, "TrackDot_" + trackDots.Count, new Color(0.75f, 0.85f, 1f, 0.45f), 4f);
+                    td.SetAsFirstSibling();
+                    trackDots.Add(td);
+                }
+                int idx = 0;
+                for (int k = 0; k < f1.CircuitPoints.Length && idx < trackDots.Count; k += step)
+                {
+                    Vector3 delta = f1.CircuitPoints[k] - pPos;
+                    float rx = Mathf.Clamp(Vector3.Dot(delta, pRight) / range, -1f, 1f) * halfW;
+                    float ry = Mathf.Clamp(Vector3.Dot(delta, pFwd) / range, -1f, 1f) * halfH;
+                    trackDots[idx].gameObject.SetActive(true);
+                    trackDots[idx].anchoredPosition = new Vector2(rx, ry);
+                    idx++;
+                }
+                for (int k = idx; k < trackDots.Count; k++) trackDots[k].gameObject.SetActive(false);
+            }
+            else
+            {
+                for (int k = 0; k < trackDots.Count; k++) trackDots[k].gameObject.SetActive(false);
             }
         }
 

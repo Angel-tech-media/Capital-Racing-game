@@ -16,6 +16,7 @@ public class RivalCarAI : MonoBehaviour
     public float turnSpeed = 16f;          // Agile apex carving
     public Color rivalColor = Color.blue;
     public DriverPersonality personality = DriverPersonality.Balanced;
+    public VehicleKind vehicleKind = VehicleKind.Supercar;
 
     [Header("Aggressive Nitro System")]
     public float nitroCapacity = 4.0f;
@@ -40,12 +41,16 @@ public class RivalCarAI : MonoBehaviour
     private float laneChangeTimer;
 
     public float TrackProgressDistance { get; private set; }
+    public int LapCount { get; private set; }
+    public float TotalCircuitProgress => LapCount * Mathf.Max(1f, totalCircuitLength) + TrackProgressDistance;
     public int CurrentWaypointIndex => waypointIndex;
     public bool IsBoosting => isBoosting;
     public float CurrentSpeedKmh => currentSpeed * 3.6f;
 
     private float[] cumulativeWaypointDistances;
     private float totalCircuitLength;
+    private float crashSpinTimer;
+    private float madMaxAttackCooldown;
 
     void Awake()
     {
@@ -63,7 +68,7 @@ public class RivalCarAI : MonoBehaviour
 
     void BuildRivalSupercarBody()
     {
-        rivalRig = SupercarMeshBuilder.Build(transform, rivalColor, Color.white, rivalColor, false);
+        rivalRig = SupercarMeshBuilder.Build(transform, rivalColor, Color.white, rivalColor, false, vehicleKind);
         leftExhaust = rivalRig.leftExhaustFlame;
         rightExhaust = rivalRig.rightExhaustFlame;
         headlightL = rivalRig.headlightL;
@@ -108,6 +113,9 @@ public class RivalCarAI : MonoBehaviour
         waypointIndex = (waypoints != null && waypoints.Length > 1) ? 1 : 0;
         currentSpeed = 0f;
         TrackProgressDistance = 0f;
+        LapCount = 0;
+        crashSpinTimer = 0f;
+        madMaxAttackCooldown = Random.Range(2.5f, 5.0f);
         currentNitro = nitroCapacity;
         isBoosting = false;
         nitroCooldown = 0.5f; // Ready for rocket launch!
@@ -131,6 +139,52 @@ public class RivalCarAI : MonoBehaviour
             return;
         }
 
+        // Handle Takedown / Crash spin-out so player can smash opponents and keep going!
+        if (crashSpinTimer > 0f)
+        {
+            crashSpinTimer -= Time.fixedDeltaTime;
+            currentSpeed = Mathf.MoveTowards(currentSpeed, 6f, 38f * Time.fixedDeltaTime);
+            if (rivalRig != null && rivalRig.stuntVisualRoot != null)
+                rivalRig.stuntVisualRoot.Rotate(0f, 540f * Time.fixedDeltaTime, 0f, Space.Self);
+            rb.MovePosition(rb.position + transform.forward * currentSpeed * Time.fixedDeltaTime);
+            if (crashSpinTimer <= 0f && rivalRig != null && rivalRig.stuntVisualRoot != null)
+                rivalRig.stuntVisualRoot.localRotation = Quaternion.identity;
+            return;
+        }
+
+        // Mad Max AI special attacks (Biker kick + swarm, Keke kick + bottle, Danfo conductor toss)
+        if (AbujaRush.Racing.AbujaRaceCategoryState.IsMadMax && playerCar != null)
+        {
+            madMaxAttackCooldown -= Time.fixedDeltaTime;
+            float dPlayer = Vector3.Distance(transform.position, playerCar.transform.position);
+            if (madMaxAttackCooldown <= 0f && dPlayer < 26f)
+            {
+                madMaxAttackCooldown = Random.Range(4.5f, 8.0f);
+                if (vehicleKind == VehicleKind.Superbike)
+                {
+                    if (dPlayer < 4.5f)
+                        playerCar.ApplyMadMaxHit((playerCar.transform.position - transform.position).normalized * 7.5f);
+                    else
+                        AbujaRush.Racing.AbujaSwarmBiker.SpawnSwarm(gameObject, transform.position, transform.rotation, waypoints, waypointIndex);
+                }
+                else if (vehicleKind == VehicleKind.KekeNapep)
+                {
+                    Vector3 aim = (playerCar.transform.position - transform.position).normalized;
+                    AbujaRush.Racing.AbujaThrownProjectile.Spawn(gameObject, transform.position + Vector3.up * 1.1f + aim * 1.5f, aim, true);
+                }
+                else if (vehicleKind == VehicleKind.DanfoBus)
+                {
+                    Vector3 aim = (playerCar.transform.position - transform.position).normalized;
+                    AbujaRush.Racing.AbujaThrownProjectile.Spawn(gameObject, transform.position + Vector3.up * 1.2f + aim * 1.8f, aim, false);
+                }
+            }
+            if (rivalRig != null && rivalRig.attackLimbTransform != null)
+            {
+                float pulse = (madMaxAttackCooldown > 4.0f) ? Mathf.Sin(Time.time * 18f) * 38f : 0f;
+                rivalRig.attackLimbTransform.localRotation = Quaternion.Euler(pulse, 0f, pulse * 0.5f);
+            }
+        }
+
         Vector3 target = waypoints[waypointIndex];
         Vector3 flatTarget = new Vector3(target.x, transform.position.y, target.z);
         Vector3 direction = flatTarget - transform.position;
@@ -138,7 +192,10 @@ public class RivalCarAI : MonoBehaviour
         // Smooth racing waypoint advancement (12m apex radius along dense spline)
         if (direction.magnitude < 12.0f)
         {
-            waypointIndex = (waypointIndex + 1) % waypoints.Length;
+            int nextWp = (waypointIndex + 1) % waypoints.Length;
+            if (nextWp == 0 && waypointIndex == waypoints.Length - 1)
+                LapCount++;
+            waypointIndex = nextWp;
             target = waypoints[waypointIndex];
             flatTarget = new Vector3(target.x, transform.position.y, target.z);
             direction = flatTarget - transform.position;
@@ -272,11 +329,21 @@ public class RivalCarAI : MonoBehaviour
         if (rivalRig != null && rivalRig.stuntVisualRoot != null && currentSpeed > 2f)
         {
             float slopePitch = Mathf.Clamp(-((newPos.y - prevY) / Mathf.Max(0.05f, currentSpeed * Time.fixedDeltaTime)) * 35f, -14f, 14f);
-            rivalRig.stuntVisualRoot.localRotation = Quaternion.Slerp(rivalRig.stuntVisualRoot.localRotation, Quaternion.Euler(slopePitch, 0f, 0f), 10f * Time.fixedDeltaTime);
+            float bikeLean = vehicleKind == VehicleKind.Superbike
+                ? Mathf.Clamp(-Vector3.SignedAngle(transform.forward, finalDir, Vector3.up) * 0.75f, -24f, 24f)
+                : 0f;
+            rivalRig.stuntVisualRoot.localRotation = Quaternion.Slerp(rivalRig.stuntVisualRoot.localRotation, Quaternion.Euler(slopePitch, 0f, bikeLean), 10f * Time.fixedDeltaTime);
         }
 
         SupercarMeshBuilder.AnimateWheels(rivalRig, currentSpeed, 0f, Time.fixedDeltaTime);
         UpdateExhaustGlow(isBoosting);
+    }
+
+    public void TriggerCrash(Vector3 impactDir)
+    {
+        if (crashSpinTimer > 0f) return;
+        crashSpinTimer = 2.2f;
+        currentSpeed = Mathf.Min(currentSpeed, 14f);
     }
 
     void UpdateExhaustGlow(bool boosting)

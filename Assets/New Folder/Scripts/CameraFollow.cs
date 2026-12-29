@@ -88,6 +88,8 @@ public class CameraFollow : MonoBehaviour
             UpdateCockpitView();
         else if (cameraMode == 2)
             UpdateFirstPersonView();
+        else if (cameraMode == 3)
+            UpdateAerialView();
         else
             UpdateThirdPersonView();
 
@@ -117,11 +119,28 @@ public class CameraFollow : MonoBehaviour
     private float impactShakeTimer;
     private float impactShakeAmount;
 
+    public void SnapToTarget()
+    {
+        FindTargetIfNull();
+        if (target == null) return;
+        currentYaw = target.eulerAngles.y;
+        currentHeight = target.position.y + thirdPersonOffset.y;
+        currentPullback = 0f;
+        currentRoll = 0f;
+        currentDriftSideOffset = 0f;
+        initialized = true;
+        Quaternion yawRot = Quaternion.Euler(0f, currentYaw, 0f);
+        Vector3 offset = yawRot * thirdPersonOffset;
+        transform.position = new Vector3(target.position.x + offset.x, currentHeight, target.position.z + offset.z);
+        Vector3 lookPoint = target.position + (yawRot * Vector3.forward * 4.5f) + Vector3.up * 0.95f;
+        transform.LookAt(lookPoint);
+    }
+
     public void ToggleCameraView()
     {
-        cameraMode = (cameraMode + 1) % 3;
-        firstPersonView = cameraMode != 0;
-        string modeName = cameraMode == 0 ? "CHASE" : (cameraMode == 1 ? "COCKPIT" : "HOOD");
+        cameraMode = (cameraMode + 1) % 4;
+        firstPersonView = (cameraMode == 1 || cameraMode == 2);
+        string modeName = cameraMode == 0 ? "CHASE" : (cameraMode == 1 ? "COCKPIT" : (cameraMode == 2 ? "HOOD" : "AERIAL"));
         AsphaltArcadeManager.Instance?.ShowArcadePopup($"<color=#00e5ff>CAMERA:</color> <color=#ffffff><b>{modeName}</b></color>", 1.2f);
     }
 
@@ -233,6 +252,15 @@ public class CameraFollow : MonoBehaviour
     {
         transform.position = target.position + target.rotation * firstPersonOffset;
         transform.rotation = Quaternion.LookRotation(target.forward, Vector3.up);
+    }
+
+    void UpdateAerialView()
+    {
+        Quaternion yawRot = Quaternion.Euler(0f, target.eulerAngles.y, 0f);
+        Vector3 desiredPos = target.position + yawRot * new Vector3(0f, 24f, -18f);
+        transform.position = Vector3.Lerp(transform.position, desiredPos, 10f * Time.deltaTime);
+        Vector3 lookTarget = target.position + yawRot * Vector3.forward * 16f;
+        transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(lookTarget - transform.position, Vector3.up), 10f * Time.deltaTime);
     }
 
     void ApplyCameraShake()

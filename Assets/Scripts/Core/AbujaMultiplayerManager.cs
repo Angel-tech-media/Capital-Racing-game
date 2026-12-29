@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Net;
+using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Text;
 using UnityEngine;
@@ -43,10 +44,13 @@ namespace AbujaRush.Core
             public string roomCode;
             public string hostName;
             public string hostIp;
+            public int hostPort;
             public int courseIndex;
             public ChallengeType challenge;
             public float lastSeenTime;
         }
+
+        public event Action<int> OnRemoteStartRace;
 
         public NetMode ActiveMode { get; private set; } = NetMode.Offline;
         public ChallengeType ActiveChallenge { get; set; } = ChallengeType.Sprint1v1;
@@ -57,22 +61,25 @@ namespace AbujaRush.Core
 
         public readonly List<DiscoveredLanRoom> DiscoveredRooms = new List<DiscoveredLanRoom>();
         private readonly Dictionary<string, RemotePeerState> peers = new Dictionary<string, RemotePeerState>();
+        private readonly Dictionary<string, IPEndPoint> peerEndPoints = new Dictionary<string, IPEndPoint>();
         private readonly Dictionary<string, GameObject> peerCars = new Dictionary<string, GameObject>();
         private readonly Queue<string> incomingPackets = new Queue<string>();
         private readonly object packetLock = new object();
+        private readonly List<IPEndPoint> lanBroadcastTargets = new List<IPEndPoint>();
 
         private string localPeerId;
         private UdpClient udpClient;
         private bool udpRunning;
         private IPEndPoint hostEndPoint;
+        private string pendingJoinCode = "";
         private float lastBroadcastTime;
+        private float lastFindProbeTime;
         private float lastSyncSendTime;
         private float lastOnlineSyncTime;
         private bool onlineSyncInFlight;
         private int activeCourseIndex;
 
         private PlayerCarController localPlayer;
-        private RaceProgressTracker tracker;
 
         private const int LanPort = 47777;
 
@@ -97,6 +104,7 @@ namespace AbujaRush.Core
             localPeerId = Guid.NewGuid().ToString("N").Substring(0, 8);
             LocalPlayerName = PlayerPrefs.GetString("AbujaRush_PlayerName", "AbujaRacer_" + localPeerId.Substring(0, 3).ToUpper());
             RelayServerUrl = PlayerPrefs.GetString("AbujaRush_RelayUrl", "http://localhost:8088");
+            RefreshLanBroadcastTargets();
         }
 
         public void SaveProfile(string playerName, string relayUrl)
@@ -126,17 +134,20 @@ namespace AbujaRush.Core
         {
             if (udpRunning)
                 return;
-            StartUdp(0);
+            RefreshLanBroadcastTargets();
+            if (!StartUdp(LanPort))
+                StartUdp(0);
         }
 
         public void HostLanRace(int courseIndex)
         {
             Disconnect();
+            RefreshLanBroadcastTargets();
             activeCourseIndex = courseIndex;
             RoomCode = localPeerId.Substring(0, 4).ToUpper();
             ActiveMode = NetMode.LanHost;
             if (StartUdp(LanPort))
-                StatusMessage = $"Hosting LAN/Hotspot Room [{RoomCode}] • {GetChallengeLabel()}";
+                StatusMessage = $"Hosting Hotspot/LAN [{RoomCode}] • Waiting for players...";
             else
                 StatusMessage = "Could not bind LAN port 47777 (check Wi-Fi/Hotspot)";
         }
@@ -145,19 +156,73 @@ namespace AbujaRush.Core
         {
             if (room == null) return;
             Disconnect();
+            RefreshLanBroadcastTargets();
             RoomCode = room.roomCode;
             activeCourseIndex = room.courseIndex;
             ActiveChallenge = room.challenge;
-            hostEndPoint = new IPEndPoint(IPAddress.Parse(room.hostIp), LanPort);
+            hostEndPoint = new IPEndPoint(IPAddress.Parse(room.hostIp), room.hostPort > 0 ? room.hostPort : LanPort);
             ActiveMode = NetMode.LanClient;
-            if (StartUdp(0))
-                StatusMessage = $"Connected to [{RoomCode}] ({room.hostName})";
+            if (StartUdp(LanPort) || StartUdp(0))
+            {
+                SendUdp($"ABUJA_JOIN|{RoomCode}|{localPeerId}|{LocalPlayerName}", hostEndPoint);
+                StatusMessage = $"Joined [{RoomCode}] ({room.hostName}) • Waiting for Host Start!";
+            }
             else
+            {
                 StatusMessage = "Failed to open LAN client socket";
+            }
+        }
+
+        public void JoinLanByCode(string code)
+        {
+            if (string.IsNullOrWhiteSpace(code))
+            {
+                StatusMessage = "Enter the 4-letter Room Code first";
+                return;
+            }
+            string clean = code.Trim().ToUpper();
+            DiscoveredLanRoom found = DiscoveredRooms.Find(r => r.roomCode == clean);
+            if (found != null)
+            {
+                JoinLanRoom(found);
+                return;
+            }
+
+            Disconnect();
+            RefreshLanBroadcastTargets();
+            pendingJoinCode = clean;
+            RoomCode = clean;
+            ActiveMode = NetMode.Offline;
+            if (StartUdp(LanPort) || StartUdp(0))
+            {
+                SendFindProbe(clean);
+                StatusMessage = $"Searching Hotspot/LAN for Room [{clean}]...";
+            }
+            else
+            {
+                StatusMessage = "Failed to open LAN socket for search";
+            }
+        }
+
+        public void BroadcastStartRace(int courseIndex)
+        {
+            activeCourseIndex = courseIndex;
+            if (ActiveMode != NetMode.LanHost)
+                return;
+            string startMsg = $"ABUJA_START|{RoomCode}|{courseIndex}";
+            foreach (var kv in peerEndPoints)
+                SendUdp(startMsg, kv.Value);
+            foreach (var target in lanBroadcastTargets)
+                SendUdp(startMsg, target);
         }
 
         public void HostOnlineRace(int courseIndex)
         {
+            if (RelayServerUrl.Contains("localhost"))
+            {
+                HostLanRace(courseIndex);
+                return;
+            }
             Disconnect();
             activeCourseIndex = courseIndex;
             RoomCode = localPeerId.Substring(0, 4).ToUpper();
@@ -173,6 +238,11 @@ namespace AbujaRush.Core
                 StatusMessage = "Enter a 4-letter Room Code first";
                 return;
             }
+            if (RelayServerUrl.Contains("localhost"))
+            {
+                JoinLanByCode(code);
+                return;
+            }
             Disconnect();
             RoomCode = code.Trim().ToUpper();
             ActiveMode = NetMode.OnlineRelay;
@@ -184,12 +254,14 @@ namespace AbujaRush.Core
             ActiveMode = NetMode.Offline;
             udpRunning = false;
             hostEndPoint = null;
+            pendingJoinCode = "";
             if (udpClient != null)
             {
                 try { udpClient.Close(); } catch { }
                 udpClient = null;
             }
             peers.Clear();
+            peerEndPoints.Clear();
             foreach (var kv in peerCars)
             {
                 if (kv.Value != null)
@@ -199,11 +271,61 @@ namespace AbujaRush.Core
             StatusMessage = "Offline (Single Player / AI)";
         }
 
+        void RefreshLanBroadcastTargets()
+        {
+            lanBroadcastTargets.Clear();
+            var seen = new HashSet<string>();
+
+            void AddTarget(IPAddress ip)
+            {
+                string key = ip.ToString();
+                if (seen.Add(key))
+                    lanBroadcastTargets.Add(new IPEndPoint(ip, LanPort));
+            }
+
+            AddTarget(IPAddress.Broadcast);
+            // Common Android / iOS / Windows Hotspot gateway IPs
+            AddTarget(IPAddress.Parse("192.168.43.1"));
+            AddTarget(IPAddress.Parse("192.168.43.255"));
+            AddTarget(IPAddress.Parse("192.168.137.1"));
+            AddTarget(IPAddress.Parse("192.168.137.255"));
+            AddTarget(IPAddress.Parse("172.20.10.1"));
+            AddTarget(IPAddress.Parse("172.20.10.255"));
+
+            try
+            {
+                foreach (NetworkInterface ni in NetworkInterface.GetAllNetworkInterfaces())
+                {
+                    if (ni.OperationalStatus != OperationalStatus.Up || ni.NetworkInterfaceType == NetworkInterfaceType.Loopback)
+                        continue;
+                    foreach (UnicastIPAddressInformation ua in ni.GetIPProperties().UnicastAddresses)
+                    {
+                        if (ua.Address.AddressFamily != AddressFamily.InterNetwork)
+                            continue;
+                        byte[] b = ua.Address.GetAddressBytes();
+                        AddTarget(new IPAddress(new byte[] { b[0], b[1], b[2], 1 }));
+                        AddTarget(new IPAddress(new byte[] { b[0], b[1], b[2], 255 }));
+                    }
+                }
+            }
+            catch { }
+        }
+
+        void SendFindProbe(string code)
+        {
+            string probe = $"ABUJA_FIND|{code}|{localPeerId}|{LocalPlayerName}";
+            foreach (var target in lanBroadcastTargets)
+                SendUdp(probe, target);
+        }
+
         bool StartUdp(int bindPort)
         {
             try
             {
-                udpClient = new UdpClient(bindPort);
+                udpClient = new UdpClient();
+                udpClient.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
+                udpClient.ExclusiveAddressUse = false;
+                udpClient.Client.Bind(new IPEndPoint(IPAddress.Any, bindPort));
                 udpClient.EnableBroadcast = true;
                 udpRunning = true;
                 udpClient.BeginReceive(OnUdpReceive, null);
@@ -211,7 +333,12 @@ namespace AbujaRush.Core
             }
             catch (Exception ex)
             {
-                Debug.LogWarning("[AbujaMultiplayer] UDP start failed: " + ex.Message);
+                Debug.LogWarning("[AbujaMultiplayer] UDP start failed on port " + bindPort + ": " + ex.Message);
+                if (udpClient != null)
+                {
+                    try { udpClient.Close(); } catch { }
+                    udpClient = null;
+                }
                 udpRunning = false;
                 return false;
             }
@@ -229,7 +356,7 @@ namespace AbujaRush.Core
                 string msg = Encoding.UTF8.GetString(data);
                 lock (packetLock)
                 {
-                    incomingPackets.Enqueue(remote.Address.ToString() + "|" + msg);
+                    incomingPackets.Enqueue(remote.Address + "|" + remote.Port + "|" + msg);
                 }
             }
             catch { }
@@ -245,17 +372,26 @@ namespace AbujaRush.Core
             DrainUdpPackets();
             CleanupStalePeers();
 
+            if (!string.IsNullOrEmpty(pendingJoinCode) && ActiveMode == NetMode.Offline && Time.unscaledTime - lastFindProbeTime > 0.55f)
+            {
+                lastFindProbeTime = Time.unscaledTime;
+                SendFindProbe(pendingJoinCode);
+            }
+
             if (ActiveMode == NetMode.Offline)
                 return;
 
             if (localPlayer == null) localPlayer = FindFirstObjectByType<PlayerCarController>();
-            if (tracker == null) tracker = FindFirstObjectByType<RaceProgressTracker>();
 
-            if (ActiveMode == NetMode.LanHost && Time.unscaledTime - lastBroadcastTime > 0.85f)
+            if (ActiveMode == NetMode.LanHost && Time.unscaledTime - lastBroadcastTime > 0.75f)
             {
                 lastBroadcastTime = Time.unscaledTime;
                 string announce = $"ABUJA_HOST|{RoomCode}|{LocalPlayerName}|{activeCourseIndex}|{(int)ActiveChallenge}";
-                SendUdp(announce, new IPEndPoint(IPAddress.Broadcast, LanPort));
+                foreach (var target in lanBroadcastTargets)
+                    SendUdp(announce, target);
+                StatusMessage = peers.Count > 0
+                    ? $"Hosting [{RoomCode}] • {peers.Count} player(s) connected!"
+                    : $"Hosting Hotspot/LAN [{RoomCode}] • Waiting for players...";
             }
 
             if ((ActiveMode == NetMode.LanHost || ActiveMode == NetMode.LanClient) && Time.unscaledTime - lastSyncSendTime > 0.05f)
@@ -263,9 +399,16 @@ namespace AbujaRush.Core
                 lastSyncSendTime = Time.unscaledTime;
                 string sync = BuildSyncPayload();
                 if (ActiveMode == NetMode.LanClient && hostEndPoint != null)
+                {
                     SendUdp(sync, hostEndPoint);
+                }
                 else if (ActiveMode == NetMode.LanHost)
-                    SendUdp(sync, new IPEndPoint(IPAddress.Broadcast, LanPort));
+                {
+                    foreach (var kv in peerEndPoints)
+                        SendUdp(sync, kv.Value);
+                    if (peerEndPoints.Count == 0)
+                        SendUdp(sync, new IPEndPoint(IPAddress.Broadcast, LanPort));
+                }
             }
 
             if (ActiveMode == NetMode.OnlineRelay && !onlineSyncInFlight && Time.unscaledTime - lastOnlineSyncTime > 0.12f)
@@ -291,7 +434,7 @@ namespace AbujaRush.Core
 
         void SendUdp(string payload, IPEndPoint target)
         {
-            if (udpClient == null || !udpRunning) return;
+            if (udpClient == null || !udpRunning || target == null) return;
             try
             {
                 byte[] bytes = Encoding.UTF8.GetBytes(payload);
@@ -308,13 +451,23 @@ namespace AbujaRush.Core
                 {
                     string raw = incomingPackets.Dequeue();
                     string[] parts = raw.Split('|');
-                    if (parts.Length < 3) continue;
+                    if (parts.Length < 4) continue;
                     string senderIp = parts[0];
-                    string tag = parts[1];
+                    int.TryParse(parts[1], out int senderPort);
+                    string tag = parts[2];
 
-                    if (tag == "ABUJA_HOST" && parts.Length >= 6)
+                    if (tag == "ABUJA_FIND" && ActiveMode == NetMode.LanHost && parts.Length >= 6)
                     {
-                        string code = parts[2];
+                        string reqCode = parts[3];
+                        if (reqCode == RoomCode)
+                        {
+                            string announce = $"ABUJA_HOST|{RoomCode}|{LocalPlayerName}|{activeCourseIndex}|{(int)ActiveChallenge}";
+                            SendUdp(announce, new IPEndPoint(IPAddress.Parse(senderIp), senderPort > 0 ? senderPort : LanPort));
+                        }
+                    }
+                    else if (tag == "ABUJA_HOST" && parts.Length >= 7)
+                    {
+                        string code = parts[3];
                         if (code == RoomCode && ActiveMode == NetMode.LanHost)
                             continue;
                         DiscoveredLanRoom existing = DiscoveredRooms.Find(r => r.roomCode == code);
@@ -323,17 +476,47 @@ namespace AbujaRush.Core
                             existing = new DiscoveredLanRoom { roomCode = code };
                             DiscoveredRooms.Add(existing);
                         }
-                        existing.hostName = parts[3];
+                        existing.hostName = parts[4];
                         existing.hostIp = senderIp;
-                        int.TryParse(parts[4], out existing.courseIndex);
-                        int ch = 0; int.TryParse(parts[5], out ch);
+                        existing.hostPort = senderPort > 0 ? senderPort : LanPort;
+                        int.TryParse(parts[5], out existing.courseIndex);
+                        int ch = 0; int.TryParse(parts[6], out ch);
                         existing.challenge = (ChallengeType)Mathf.Clamp(ch, 0, 2);
                         existing.lastSeenTime = Time.unscaledTime;
+
+                        if (!string.IsNullOrEmpty(pendingJoinCode) && code == pendingJoinCode)
+                        {
+                            pendingJoinCode = "";
+                            JoinLanRoom(existing);
+                        }
                     }
-                    else if (tag == "ABUJA_SYNC" && parts.Length >= 12)
+                    else if (tag == "ABUJA_JOIN" && ActiveMode == NetMode.LanHost && parts.Length >= 6)
                     {
-                        string code = parts[2];
-                        string pid = parts[3];
+                        string code = parts[3];
+                        string pid = parts[4];
+                        if (code != RoomCode || pid == localPeerId) continue;
+                        if (!peers.TryGetValue(pid, out RemotePeerState st))
+                        {
+                            st = new RemotePeerState { peerId = pid };
+                            peers[pid] = st;
+                        }
+                        st.name = parts[5];
+                        st.lastSeenTime = Time.unscaledTime;
+                        peerEndPoints[pid] = new IPEndPoint(IPAddress.Parse(senderIp), senderPort > 0 ? senderPort : LanPort);
+                    }
+                    else if (tag == "ABUJA_START" && ActiveMode == NetMode.LanClient && parts.Length >= 5)
+                    {
+                        string code = parts[3];
+                        if (code == RoomCode)
+                        {
+                            int.TryParse(parts[4], out int startCourse);
+                            OnRemoteStartRace?.Invoke(startCourse);
+                        }
+                    }
+                    else if (tag == "ABUJA_SYNC" && parts.Length >= 13)
+                    {
+                        string code = parts[3];
+                        string pid = parts[4];
                         if (pid == localPeerId || (!string.IsNullOrEmpty(RoomCode) && code != RoomCode))
                             continue;
 
@@ -342,16 +525,19 @@ namespace AbujaRush.Core
                             st = new RemotePeerState { peerId = pid };
                             peers[pid] = st;
                         }
-                        st.name = parts[4];
-                        float.TryParse(parts[5], NumberStyles.Float, CultureInfo.InvariantCulture, out float px);
-                        float.TryParse(parts[6], NumberStyles.Float, CultureInfo.InvariantCulture, out float py);
-                        float.TryParse(parts[7], NumberStyles.Float, CultureInfo.InvariantCulture, out float pz);
+                        st.name = parts[5];
+                        float.TryParse(parts[6], NumberStyles.Float, CultureInfo.InvariantCulture, out float px);
+                        float.TryParse(parts[7], NumberStyles.Float, CultureInfo.InvariantCulture, out float py);
+                        float.TryParse(parts[8], NumberStyles.Float, CultureInfo.InvariantCulture, out float pz);
                         st.position = new Vector3(px, py, pz);
-                        float.TryParse(parts[8], NumberStyles.Float, CultureInfo.InvariantCulture, out st.yaw);
-                        float.TryParse(parts[9], NumberStyles.Float, CultureInfo.InvariantCulture, out st.speed);
-                        st.nitro = parts[10] == "1";
-                        float.TryParse(parts[11], NumberStyles.Float, CultureInfo.InvariantCulture, out st.driftScore);
+                        float.TryParse(parts[9], NumberStyles.Float, CultureInfo.InvariantCulture, out st.yaw);
+                        float.TryParse(parts[10], NumberStyles.Float, CultureInfo.InvariantCulture, out st.speed);
+                        st.nitro = parts[11] == "1";
+                        float.TryParse(parts[12], NumberStyles.Float, CultureInfo.InvariantCulture, out st.driftScore);
                         st.lastSeenTime = Time.unscaledTime;
+
+                        if (ActiveMode == NetMode.LanHost)
+                            peerEndPoints[pid] = new IPEndPoint(IPAddress.Parse(senderIp), senderPort > 0 ? senderPort : LanPort);
                     }
                 }
             }
@@ -376,6 +562,7 @@ namespace AbujaRush.Core
                 foreach (string id in toRemove)
                 {
                     peers.Remove(id);
+                    peerEndPoints.Remove(id);
                     if (peerCars.TryGetValue(id, out GameObject car) && car != null)
                         Destroy(car);
                     peerCars.Remove(id);

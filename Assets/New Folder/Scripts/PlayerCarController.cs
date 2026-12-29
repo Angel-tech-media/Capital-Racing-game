@@ -88,6 +88,8 @@ public class PlayerCarController : MonoBehaviour
     // Touch & Mobile Control hooks (private / static to preserve binary scene serialization)
     public static bool AutoAccelerateMobile = false;
     public static bool TiltSteerEnabled = false;
+    private VehicleKind currentVehicleKind = VehicleKind.Supercar;
+    public VehicleKind CurrentVehicleKind => currentVehicleKind;
     private SupercarRig supercarRig;
     private float touchSteerInput;
     private float touchThrottleInput;
@@ -312,6 +314,11 @@ public class PlayerCarController : MonoBehaviour
             {
                 CycleTimeOfDay();
             }
+            if (specialCooldown > 0f) specialCooldown -= Time.deltaTime;
+            if (Input.GetKeyDown(KeyCode.F) || (UnityEngine.InputSystem.Keyboard.current != null && UnityEngine.InputSystem.Keyboard.current.fKey.wasPressedThisFrame))
+            {
+                TriggerSpecialAttack();
+            }
             if (Input.GetKeyDown(KeyCode.L))
             {
                 ToggleHeadlights();
@@ -402,7 +409,8 @@ public class PlayerCarController : MonoBehaviour
         float targetBodyPitch = Mathf.Clamp(-accelG * 0.14f, -3.2f, 3.6f);
         if (IsNitroActive) targetBodyPitch -= 1.2f;
         float speedFactor = Mathf.Clamp01(Mathf.Abs(fwd) / 22f);
-        float targetBodyRoll = -smoothedSteering * (isDrifting ? 4.2f : 2.6f) * speedFactor;
+        float leanAngle = currentVehicleKind == VehicleKind.Superbike ? 28f : (currentVehicleKind == VehicleKind.KekeNapep ? 7.5f : (isDrifting ? 4.2f : 2.6f));
+        float targetBodyRoll = -smoothedSteering * leanAngle * speedFactor;
 
         currentBodyPitch = Mathf.Lerp(currentBodyPitch, targetBodyPitch, dt * 8f);
         currentBodyRoll = Mathf.Lerp(currentBodyRoll, targetBodyRoll, dt * 8f);
@@ -658,6 +666,18 @@ public class PlayerCarController : MonoBehaviour
 
     void OnCollisionEnter(Collision collision)
     {
+        var rival = collision.collider.GetComponentInParent<RivalCarAI>();
+        if (rival != null)
+        {
+            if (SpeedKmh > 62f || IsNitroActive || currentVehicleKind == VehicleKind.DanfoBus)
+            {
+                rival.TriggerCrash(transform.forward);
+                AddNitroFraction(0.45f);
+                AbujaRush.Core.AbujaHaptics.PulseShockwave();
+                AsphaltArcadeManager.Instance?.ShowArcadePopup("<color=#ffd700>💥 TAKEDOWN! +NITRO</color>", 1.5f);
+                return;
+            }
+        }
         ProcessObstacleHit(collision, true);
     }
 
@@ -1291,7 +1311,8 @@ public class PlayerCarController : MonoBehaviour
         }
 
         LiveryDef liv = Liveries[Mathf.Clamp(currentLiveryIndex, 0, Liveries.Length - 1)];
-        supercarRig = SupercarMeshBuilder.Build(transform, liv.bodyColor, liv.stripeColor, liv.underglowColor, true);
+        currentVehicleKind = liv.vehicleKind;
+        supercarRig = SupercarMeshBuilder.Build(transform, liv.bodyColor, liv.stripeColor, liv.underglowColor, true, currentVehicleKind);
 
         stuntVisualRoot = supercarRig.stuntVisualRoot;
         mainChassisRenderer = supercarRig.mainChassisRenderer;
@@ -1464,17 +1485,93 @@ public class PlayerCarController : MonoBehaviour
         public Color bodyColor;
         public Color stripeColor;
         public Color underglowColor;
+        public VehicleKind vehicleKind;
     }
 
     public static readonly LiveryDef[] Liveries = new LiveryDef[]
     {
-        new LiveryDef { name = "NAIJA SUPER EAGLES (EMERALD & WHITE)", bodyColor = new Color(0.02f, 0.68f, 0.34f), stripeColor = new Color(1f, 1f, 1f), underglowColor = new Color(0.05f, 1f, 0.55f) },
-        new LiveryDef { name = "ASO ROCK CARBON STEALTH (MATTE BLACK)", bodyColor = new Color(0.10f, 0.11f, 0.13f), stripeColor = new Color(0.95f, 0.15f, 0.15f), underglowColor = new Color(1f, 0.2f, 0.2f) },
-        new LiveryDef { name = "ASPHALT HYPER PURPLE (METALLIC VIOLET)", bodyColor = new Color(0.55f, 0.12f, 0.85f), stripeColor = new Color(0.1f, 0.95f, 1f), underglowColor = new Color(0.85f, 0.2f, 1f) },
-        new LiveryDef { name = "ABUJA GOLDEN GT (CHAMPIONSHIP GOLD)", bodyColor = new Color(1.0f, 0.80f, 0.18f), stripeColor = new Color(0.15f, 0.15f, 0.15f), underglowColor = new Color(1f, 0.85f, 0.2f) },
-        new LiveryDef { name = "ARCTIC APEX RACER (PEARL & COBALT)", bodyColor = new Color(0.92f, 0.94f, 0.96f), stripeColor = new Color(0.08f, 0.42f, 0.88f), underglowColor = new Color(0.15f, 0.75f, 1f) }
+        new LiveryDef { name = "NAIJA SUPER EAGLES GT (SUPERCAR)", bodyColor = new Color(0.02f, 0.68f, 0.34f), stripeColor = new Color(1f, 1f, 1f), underglowColor = new Color(0.05f, 1f, 0.55f), vehicleKind = VehicleKind.Supercar },
+        new LiveryDef { name = "ASO APEX R1 (SUPERBIKE)", bodyColor = new Color(0.88f, 0.12f, 0.16f), stripeColor = new Color(0.96f, 0.96f, 0.98f), underglowColor = new Color(1f, 0.25f, 0.2f), vehicleKind = VehicleKind.Superbike },
+        new LiveryDef { name = "ABUJA KEKE TURBO (KEKE NAPEP)", bodyColor = new Color(1.0f, 0.78f, 0.08f), stripeColor = new Color(0.02f, 0.56f, 0.24f), underglowColor = new Color(0.15f, 1f, 0.35f), vehicleKind = VehicleKind.KekeNapep },
+        new LiveryDef { name = "ASPHALT HYPER V8 (SUPERCAR)", bodyColor = new Color(0.55f, 0.12f, 0.85f), stripeColor = new Color(0.1f, 0.95f, 1f), underglowColor = new Color(0.85f, 0.2f, 1f), vehicleKind = VehicleKind.Supercar },
+        new LiveryDef { name = "ABUJA GOLDEN GT (SUPERCAR)", bodyColor = new Color(1.0f, 0.80f, 0.18f), stripeColor = new Color(0.15f, 0.15f, 0.15f), underglowColor = new Color(1f, 0.85f, 0.2f), vehicleKind = VehicleKind.Supercar },
+        new LiveryDef { name = "ABUJA DANFO EXPRESS (DANFO BUS)", bodyColor = new Color(1.0f, 0.78f, 0.08f), stripeColor = new Color(0.08f, 0.09f, 0.10f), underglowColor = new Color(1f, 0.65f, 0.05f), vehicleKind = VehicleKind.DanfoBus }
     };
     public int currentLiveryIndex = 0;
+
+    private float specialCooldown;
+
+    public void AddNitroFraction(float fraction)
+    {
+        nitroAmount = Mathf.Clamp(nitroAmount + nitroCapacity * fraction, 0f, nitroCapacity);
+    }
+
+    public void TriggerRampJump(float upVel)
+    {
+        if (isJumping) return;
+        isJumping = true;
+        verticalJumpVel = upVel;
+        airTimeDuration = 0f;
+        AddNitroFraction(0.30f);
+        AsphaltArcadeManager.Instance?.ShowArcadePopup("<color=#00e5ff>🚀 AIRTIME JUMP! +NITRO</color>", 1.2f);
+        AbujaRush.Core.AbujaHaptics.PulseTap();
+    }
+
+    public void ApplyMadMaxHit(Vector3 impulse)
+    {
+        if (rb == null) return;
+        rb.linearVelocity = rb.linearVelocity * 0.82f + new Vector3(impulse.x, 0f, impulse.z);
+        currentSuspensionBounce = -0.18f;
+        AbujaRush.Core.AbujaHaptics.PulseShockwave();
+    }
+
+    public void TriggerSpecialAttack()
+    {
+        if (!AbujaRush.Racing.AbujaRaceCategoryState.IsMadMax || specialCooldown > 0f || !controlsEnabled)
+            return;
+
+        specialCooldown = 3.5f;
+        AbujaRush.Core.AbujaHaptics.PulseTap();
+
+        if (currentVehicleKind == VehicleKind.Superbike)
+        {
+            var f1 = AbujaRush.Environment.CityGateF1TrackBuilder.Instance;
+            if (f1 != null && f1.CircuitPoints != null)
+                AbujaRush.Racing.AbujaSwarmBiker.SpawnSwarm(gameObject, transform.position, transform.rotation, f1.CircuitPoints, 0);
+            AsphaltArcadeManager.Instance?.ShowArcadePopup("<color=#ff5522>🏍️ SWARM BIKERS DEPLOYED!</color>", 1.4f);
+        }
+        else if (currentVehicleKind == VehicleKind.KekeNapep)
+        {
+            AbujaRush.Racing.AbujaThrownProjectile.Spawn(gameObject, transform.position + Vector3.up * 1.1f + transform.forward * 1.8f, transform.forward, true);
+            CrashNearbyRival(5.5f);
+            AsphaltArcadeManager.Instance?.ShowArcadePopup("<color=#55ff77>🍾 KEKE KICK & BOTTLE SMASH!</color>", 1.4f);
+        }
+        else if (currentVehicleKind == VehicleKind.DanfoBus)
+        {
+            AbujaRush.Racing.AbujaThrownProjectile.Spawn(gameObject, transform.position + Vector3.up * 1.3f + transform.forward * 2.2f, transform.forward, false);
+            if (rb != null) rb.linearVelocity += transform.forward * 10f;
+            CrashNearbyRival(6.5f);
+            AsphaltArcadeManager.Instance?.ShowArcadePopup("<color=#ffaa00>🚌 DANFO CONDUCTOR TOSS & RAM!</color>", 1.4f);
+        }
+        else
+        {
+            if (rb != null) rb.linearVelocity += transform.forward * 9f;
+            CrashNearbyRival(6.0f);
+            AsphaltArcadeManager.Instance?.ShowArcadePopup("<color=#00e5ff>⚡ SHOCKWAVE RAM!</color>", 1.4f);
+        }
+    }
+
+    void CrashNearbyRival(float radius)
+    {
+        foreach (var r in FindObjectsByType<RivalCarAI>(FindObjectsSortMode.None))
+        {
+            if (Vector3.Distance(transform.position, r.transform.position) <= radius)
+            {
+                r.TriggerCrash(transform.forward);
+                AddNitroFraction(0.35f);
+            }
+        }
+    }
 
     public void CycleLivery()
     {
@@ -1486,6 +1583,34 @@ public class PlayerCarController : MonoBehaviour
     {
         currentLiveryIndex = Mathf.Clamp(idx, 0, Liveries.Length - 1);
         LiveryDef liv = Liveries[currentLiveryIndex];
+
+        if (liv.vehicleKind != currentVehicleKind || supercarRig == null)
+        {
+            currentVehicleKind = liv.vehicleKind;
+            Transform oldNorm = transform.Find("ScaleNormalizer");
+            if (oldNorm != null) DestroyImmediate(oldNorm.gameObject);
+            CreateNitroVFX();
+        }
+
+        // Apply class-specific arcade handling
+        if (currentVehicleKind == VehicleKind.Superbike)
+        {
+            acceleration = 46f; maxSpeed = 50f; nitroMaxSpeed = 68f; steeringSpeed = 68f; driftSteeringMultiplier = 1.9f;
+        }
+        else if (currentVehicleKind == VehicleKind.KekeNapep)
+        {
+            acceleration = 38f; maxSpeed = 40f; nitroMaxSpeed = 54f; steeringSpeed = 76f; driftSteeringMultiplier = 2.15f;
+        }
+        else if (currentVehicleKind == VehicleKind.DanfoBus)
+        {
+            acceleration = 33f; maxSpeed = 42f; nitroMaxSpeed = 58f; steeringSpeed = 50f; driftSteeringMultiplier = 1.65f;
+            if (rb != null) rb.mass = 2600f;
+        }
+        else
+        {
+            acceleration = 36f; maxSpeed = 46f; nitroMaxSpeed = 62f; steeringSpeed = 56f; driftSteeringMultiplier = 1.75f;
+            if (rb != null) rb.mass = 1350f;
+        }
 
         if (mainChassisRenderer != null && mainChassisRenderer.material != null)
         {
